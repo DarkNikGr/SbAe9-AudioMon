@@ -5,6 +5,29 @@ Blaster AE-9. A debugging companion to
 [SbAe9-Drv](https://github.com/3xHelix/SbAe9-Drv) and
 [SbAe9-SBC](https://github.com/3xHelix/SbAe9-SBC).
 
+## Unreleased
+
+### Added
+
+- Sound Blaster ZxR support. The card is recognised by its ALSA id (`ZxR`),
+  its `SB-ZxR` card driver name, its PCI ids (1102:0012, subsystem 0033) or
+  the driver's "Card Model" control. Its meters map to the card's own PCMs:
+  playback 0 (`ZxR ACM`), 1 (`ZxR Direct Stereo`) and 4 (`ZxR Optical Out`);
+  capture 0 (mic), 2 (What U Hear), 3 (Optical In) and 6 (Line In). A meter
+  whose PCM the driver doesn't offer is hidden, and a missing PipeWire node
+  reads "not found" instead of failing.
+- A **Card** selector at the top left of the window lists every managed card
+  (AE-9, AE-7, ZxR). The pick is saved in the settings and the meters, title
+  bar, sidebar and status bar follow it; with one card the list still shows
+  it, read-only.
+- PipeWire node matching accepts the ZxR's `SB-ZxR` card driver name as well
+  as the AE driver module.
+
+### Changed
+
+- The AE-9's ONE-SIDED and GATED fault checks stay off on a ZxR: they depend
+  on the AE-9's DSP controls. SILENT runs on every card.
+
 ## 0.5.1 (2026-12-04)
 
 For [driver 0.14.0](https://github.com/3xHelix/SbAe9-Drv/releases/tag/v0.14.0), which gives the AE-7 an optical out.

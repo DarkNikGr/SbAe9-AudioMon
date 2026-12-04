@@ -37,6 +37,9 @@ WATCH = ("Direct Mode Switch", "SBX Switch", "PCM Bit Depth", "Speaker Config",
          "Headphone Virtualization Switch", "Line Out Virtualization Switch",
          "Card Answering")      # driver 0.12.9+: off once the card stops answering
 CARD_ANSWERING = "Card Answering"
+# The ZxR has one Output Select control (Headphones / Speakers / Direct
+# Stereo) instead of the AE-9's Head Unit Output and Direct Mode Switch.
+ZXR_WATCH = WATCH + ("Output Select",)
 
 # driver 0.12.11+: one read-only control with 8 counters. Followed with the
 # others but logged on its own (see monitor). Its events cover the warning
@@ -66,6 +69,7 @@ RELOAD_NOTICE = ae9.reload_notice_path()
 RELOAD = "ae9-reload"           # poll() name for "released" / "reopened"
 NOTICE_EVERY = 0.25             # seconds between checks (ae9-reload waits 5 s)
 SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround Switch": "Surround",
+         "Output Select": "Output",
          "Bass Redirect Switch": "Bass Redirect",
          "Speaker Level Front L Volume": "Front L level", "Speaker Level Front R Volume": "Front R level",
          "Speaker Distance Front L": "Front L distance", "Speaker Distance Front R": "Front R distance",
@@ -227,7 +231,7 @@ def headphone_mode(ds):
 
 def output_jack(ds):
     """Where the main output plays, as text, or None if unknown."""
-    hu = ds.get("Head Unit Output")
+    hu = ds.get("Head Unit Output") or ds.get("Output Select")   # the ZxR's one control
     if hu == "Headphones":
         if ds.get("Line Out Virtualization Switch") == "on" and ds.get("Direct Mode Switch") == "off":
             return "RCA out (headphone mix)"

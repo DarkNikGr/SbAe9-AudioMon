@@ -10,6 +10,9 @@ import sys
 
 import numpy as np
 
+from . import zxr
+
+zxr.register()               # the ZxR is a run-time model (sbae9kit/ is vendored)
 from sbae9kit import ae9
 
 APP_ID = "sbae9-audiomon"
@@ -45,6 +48,7 @@ DEFAULT_CONFIG = {
     "palette": "helix",   # sbae9kit.palettes: command, helix, albino, wololo
     "ui_scale": 100,      # percent, 70-150
     "page": 0,            # last page shown
+    "card": "",           # the picked card's key ("ae9", "ae7", "zxr"); "" = the first
     "meters": [
         {"name": "sbae9-audiomon.in", "label": "AudioMon In", "channels": 2},
         {"name": "sbae9-audiomon.out", "label": "AudioMon Out", "channels": 2},
@@ -107,6 +111,7 @@ def choose_channels(n):
 # Card detection: sbae9kit's detect_cards(): the ALSA id, card names and PCI
 # subsystem, told what the driver's "Card Model" control says (0.13.0+).
 _found = []                  # [cards] once looked, until redetect()
+_pick = [""]                 # the card selector's pick (key or ALSA id); "" = the first
 
 
 def cards():
@@ -118,9 +123,35 @@ def cards():
 
 
 def card():
-    """The card AudioMon meters: the first on the AE driver, or None."""
+    """The card AudioMon meters: the picked one (card selector) when it's
+    here, else the first on the AE driver. None when there's none."""
     found = cards()
+    pick = _pick[0]
+    for c in found:
+        if pick and pick in (c.key.lower(), c.id.lower()):
+            return c
     return found[0] if found else None
+
+
+def select_card(key):
+    """Meter this card (its model key, "ae9" / "ae7" / "zxr", or ALSA id).
+    None or "": the first card. Returns the card now in use (card())."""
+    _pick[0] = (key or "").lower()
+    return card()
+
+
+def picked_card():
+    """The key select_card() was given ("" when the first card is used)."""
+    return _pick[0]
+
+
+def card_label(c, among=None):
+    """A card's name in the selector: "AE-9 (AE9)"; with a same-named twin,
+    "AE-9 (card 2)" instead (ALSA card numbers change between boots, so they
+    never go in the saved settings)."""
+    among = cards() if among is None else among
+    twin = sum(1 for o in among if o.short == c.short) > 1
+    return f"{c.short} (card {c.index})" if twin else f"{c.short} ({c.id})"
 
 
 def redetect():
@@ -188,6 +219,8 @@ def load_config():
             cfg["ui_scale"] = user["ui_scale"]
         if isinstance(user.get("palette"), str):
             cfg["palette"] = user["palette"]
+        if isinstance(user.get("card"), str):
+            cfg["card"] = user["card"]
     except (OSError, ValueError):
         pass
     for m in cfg["meters"]:

@@ -247,6 +247,10 @@ class SettingsPage(Page):
     def sync(self):
         self.opacity.setEnabled(self.win.cfg["glass"])
         on = self.win.cfg["mode"] == "ae9"
+        short = core.card_short()
+        self.auto_cb.setText(f"Auto-wire {short}")
+        self.idle_cb.setText(f"Let the {short} idle")
+        self.capture_cb.setText("Always capture inputs")
         self.idle_cb.setEnabled(on)
         self.capture_cb.setEnabled(on and self.win.cfg["let_idle"])
 
@@ -269,17 +273,30 @@ class SettingsPage(Page):
 
 class AppTitleBar(frame.TitleBar):
     """The window's header on the kit's TitleBar (drag to move, double-click
-    to maximize when frameless): the app's name, AE-9, window buttons."""
+    to maximize when frameless): the app's name, the card selector, window
+    buttons."""
 
     def __init__(self, win):
         super().__init__(win)
+        self.win = win
         h = QHBoxLayout(self)
         h.setContentsMargins(18, 8, 10, 6)
         h.setSpacing(4)
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(label("SbAe9-AudioMon", "appTitle"))
-        names.addWidget(label(core.card_short(), "deviceName"))
+        cards_row = QHBoxLayout()
+        cards_row.setContentsMargins(0, 0, 0, 0)
+        cards_row.setSpacing(6)
+        cards_row.addWidget(label("Card", "hint"))
+        self.card_combo = QComboBox()
+        self.card_combo.setObjectName("cardSelector")
+        self.card_combo.setToolTip("The card to meter (AE-9, AE-7 or ZxR)")
+        self.card_combo.setMinimumContentsLength(12)
+        self.card_combo.currentIndexChanged.connect(self._picked)
+        cards_row.addWidget(self.card_combo)
+        cards_row.addStretch(1)
+        names.addLayout(cards_row)
         h.addLayout(names)
         h.addStretch(1)
         self.buttons = []
@@ -297,6 +314,34 @@ class AppTitleBar(frame.TitleBar):
             b.clicked.connect(slot)
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
             self.buttons.append(b)
+        self.refresh_cards()
+
+    def refresh_cards(self):
+        """List every managed card (AE-9, AE-7, ZxR) and show the picked one.
+        With one card the list still shows it, but can't be changed."""
+        found = core.cards()
+        current = core.card()
+        combo = self.card_combo
+        with QSignalBlocker(combo):
+            combo.clear()
+            for c in found:
+                combo.addItem(core.card_label(c, found), c.key)
+                combo.setItemData(combo.count() - 1, c.longname or c.name,
+                                  Qt.ItemDataRole.ToolTipRole)
+            if not found:
+                combo.addItem("No card", "")
+            index = combo.findData(current.key) if current else -1
+            combo.setCurrentIndex(max(index, 0) if found else 0)
+            combo.setEnabled(len(found) > 1)
+            combo.setToolTip("The card to meter (AE-9, AE-7 or ZxR). "
+                             "The pick is saved for the next start."
+                             if len(found) > 1 else
+                             "The only managed card found (the pick is saved for the next start).")
+
+    def _picked(self, index):
+        key = self.card_combo.itemData(index)
+        if key:
+            self.win.select_card(key)
 
 
 NAV = (("Monitor", "wave"), ("Event Log", "log"), None, ("Manual Meters", "mixer"))
@@ -308,6 +353,7 @@ class MainWindow(QWidget):
         super().__init__()
         self.cfg = cfg
         self.log = log
+        core.select_card(cfg.get("card"))     # the card selector's saved pick
         self.setObjectName("root")
         self.setWindowTitle(f"SbAe9-AudioMon — {core.card_short()}")
         self.setWindowIcon(app_icon())
@@ -329,7 +375,8 @@ class MainWindow(QWidget):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 10, 0, 12)
         sl.setSpacing(2)
-        sl.addWidget(label("AE-9 Monitoring", "sideCaption"))
+        self.side_caption = label(f"{core.card_short()} Monitoring", "sideCaption")
+        sl.addWidget(self.side_caption)
         sl.addSpacing(4)
         self.stack = QStackedWidget()
         self.stack.setObjectName("content")
@@ -375,7 +422,8 @@ class MainWindow(QWidget):
         bl.setSpacing(16)
         self.dot = StatusDot()
         bl.addWidget(self.dot)
-        bl.addWidget(label(core.card_short(), "logo"))
+        self.device_lbl = label(core.card_short(), "logo")
+        bl.addWidget(self.device_lbl)
         sep = QFrame()
         sep.setFixedSize(2, 26)
         sep.setStyleSheet(f"background:{T.TEXT};")
@@ -450,6 +498,7 @@ class MainWindow(QWidget):
         self._sink_state = None
         self.sync_controls()
         self.monitor.rebuild()
+        self._update_card_ui()
         self._refresh_status()
         page = cfg.get("page", 0)
         self.go(page if isinstance(page, int) and 0 <= page < self.stack.count() else 0)
@@ -473,6 +522,38 @@ class MainWindow(QWidget):
         if self.cfg.get("page") != idx:
             self.cfg["page"] = idx
             save_config(self.cfg)
+
+    def select_card(self, key):
+        """Meter another managed card (the title bar's Card selector). The
+        pick is saved, and the meters rebuild for the new card."""
+        card = core.select_card(key)
+        if card is None:
+            return
+        if self.cfg.get("card") != card.key:
+            self.cfg["card"] = card.key
+            save_config(self.cfg)
+        self.log(f"Card: {card.short} ({card.id})")
+        self._update_card_ui()
+        self.monitor.rebuild()
+        self._sink_state = None
+        self._silent = False
+        self._onesided = None
+        self._gated = False
+        self._silent_count = self._onesided_count = self._gated_count = 0
+        self.dropouts_lbl.setText("")
+        self._refresh_status()
+
+    def _update_card_ui(self):
+        """Every place that names the card, after the selector changes it."""
+        short = core.card_short()
+        self.setWindowTitle(f"SbAe9-AudioMon — {short}")
+        self.title_bar.refresh_cards()
+        self.side_caption.setText(f"{short} Monitoring")
+        self.device_lbl.setText(short)
+        self.q_idle.setToolTip(f"Let the {short} idle (Settings → Monitoring). Keep it on if a player "
+                               f"opens hw:{core.card_id()},0 directly (native DSD, bit-perfect mpd).")
+        self.q_capture.setToolTip(f"Always capture inputs on the {short} (Settings → Monitoring)")
+        self.settings.sync()
 
     def sync_controls(self):
         """Keep the Settings checkboxes and the bottom-bar toggles in step."""
@@ -510,7 +591,7 @@ class MainWindow(QWidget):
         self.cfg["let_idle"] = on
         save_config(self.cfg)
         self.sync_controls()
-        self.log(f"'Let the AE-9 idle' turned {'on' if on else 'off'}; rebuilding meters")
+        self.log(f"'Let the {core.card_short()} idle' turned {'on' if on else 'off'}; rebuilding meters")
         self.monitor.rebuild()
 
     def set_always_capture(self, on):
@@ -636,7 +717,7 @@ class MainWindow(QWidget):
         colors = {"running": T.OK, "idle": T.WARN, "suspended": T.IDLE}
         self.dot.set_color(T.DANGER if self._silent or self._onesided or self._gated else colors.get(s, T.DANGER))
         self.state_lbl.setText((s or "not found").capitalize())
-        self.state_lbl.setToolTip("AE-9 sink state")
+        self.state_lbl.setToolTip(f"{core.card_short()} sink state")
         self.silent_lbl.setVisible(self._silent)
         self.onesided_lbl.setText(f"ONE-SIDED {self._onesided or ''}".strip())
         self.onesided_lbl.setVisible(bool(self._onesided))

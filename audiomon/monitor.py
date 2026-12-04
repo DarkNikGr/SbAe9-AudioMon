@@ -101,22 +101,47 @@ FIXED_TAPS = (
     ("rear_rca", "AE-9 Rear RCA In", "sbae9-audiomon.ae9.rear_rca", True),
 )
 
-# The card PCM behind each meter. Capability first: on a detected card, the
-# optional meters are shown only when the driver offers their PCM (an AE-7
-# has no optical in, rear RCA in or head unit). The output and What U Hear
-# meters are always there: dropout detection needs both.
-TAP_PCMS = {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c", "optical": "1c", "rear_rca": "3c"}
+# The Sound Blaster ZxR: its own jacks are different ALSA PCMs. Direct
+# Stereo is playback device 1 (its own sink next to the processed device 0),
+# and the line input is capture device 6.
+ZXR_TAPS = (
+    ("monitor", "ZxR Output (monitor)", "sbae9-audiomon.zxr.monitor", False),
+    ("direct", "ZxR Direct Stereo", "sbae9-audiomon.zxr.direct", False),
+    ("optical_out", "ZxR Optical Out (monitor)", "sbae9-audiomon.zxr.optical_out", False),
+    ("wuh", "ZxR What U Hear", "sbae9-audiomon.zxr.wuh", True),
+    ("mic", "ZxR Mic", "sbae9-audiomon.zxr.mic", True),
+    ("optical", "ZxR Optical In", "sbae9-audiomon.zxr.optical", True),
+    ("line_in", "ZxR Line In", "sbae9-audiomon.zxr.line_in", True),
+)
+
+# The card PCM behind each meter, per model. Capability first: on a detected
+# card, the optional meters are shown only when the driver offers their PCM
+# (an AE-7 has no optical in, rear RCA in or head unit). The output and What
+# U Hear meters are always there: dropout detection needs both.
+TAP_PCMS = {
+    "ae9": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
+            "optical": "1c", "rear_rca": "3c"},
+    "ae7": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
+            "optical": "1c", "rear_rca": "3c"},
+    "zxr": {"direct": "1p", "optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
+            "optical": "3c", "line_in": "6c"},
+}
+
+_TAPS = {"zxr": ZXR_TAPS}
 
 
 def card_taps(card=None):
-    """FIXED_TAPS for `card` (an sbae9kit Card, or None when none is detected:
-    all of them, as before detection), titled with its model ("AE-7 Output")."""
+    """The taps for `card` (an sbae9kit Card, or None when none is detected:
+    all the AE-9's, as before detection), titled with its model ("AE-7
+    Output"). A card's PCMs decide which optional meters it has."""
     out = []
-    for key, title, node_name, gated in FIXED_TAPS:
+    taps = _TAPS.get(card.key if card is not None else None, FIXED_TAPS)
+    pcms = TAP_PCMS.get(card.key if card is not None else "ae9", TAP_PCMS["ae9"])
+    for key, title, node_name, gated in taps:
         if card is not None:
-            if key in TAP_PCMS and not card.has_pcm(TAP_PCMS[key]):
+            if key in pcms and not card.has_pcm(pcms[key]):
                 continue
-            title = title.replace("AE-9", card.short, 1)
+            title = title.replace("ZxR" if taps is ZXR_TAPS else "AE-9", card.short, 1)
             if key == "mic" and not card.has("head_unit"):
                 title = title.replace("Head Unit ", "", 1)
         out.append((key, title, node_name, gated))
@@ -125,8 +150,9 @@ def card_taps(card=None):
 
 # On screen each meter shows a short name (and its state); where it is, jack by
 # jack, is on hover.
-SHORT_NAMES = {"monitor": "Output", "optical_out": "Optical Out", "wuh": "What U Hear",
-               "mic": "Mic / Aux", "optical": "Optical In", "rear_rca": "Rear RCA In"}
+SHORT_NAMES = {"monitor": "Output", "direct": "Direct Stereo", "optical_out": "Optical Out",
+               "wuh": "What U Hear", "mic": "Mic / Aux", "optical": "Optical In",
+               "rear_rca": "Rear RCA In", "line_in": "Line In"}
 DETAILS = {
     "monitor": "What PipeWire sends to the AE-9: the card's RCA out in speaker mode, or the "
                "head unit's headphone jacks (3.5 mm and 1/4\") in headphone mode.",
@@ -148,6 +174,10 @@ DETAILS = {
     "rear_rca": "The head unit's rear RCA L/R input jacks, recorded alongside the mic "
                 "(hw:AE9,3: alsa_input.pci-….rear_rca on driver 0.11.0+, or alsa_input.ae9_rear_rca "
                 "on 0.10.1 with config/ae9-rear-rca-in.conf).",
+    "direct": "What PipeWire sends to the ZxR's Direct Stereo output (hw:ZxR,1). "
+              "The card's Output Select picks this PCM instead of the processed one "
+              "(hw:ZxR,0), so only one of the two carries the main output at a time.",
+    "line_in": "The ZxR's Line In jack (hw:ZxR,6: alsa_input.pci-….line_in).",
 }
 
 # Where an AE-7 differs (driver 0.14+: optical out on PCM 4; no head unit).
@@ -168,9 +198,26 @@ def details(key, card=None):
     """The hover text for a meter, for `card` (an sbae9kit Card; None: the AE-9's)."""
     if card is None or card.key == "ae9":
         return DETAILS[key]
+    if card.key == "zxr":
+        return DETAILS_ZXR.get(key, DETAILS.get(key, ""))
     if card.key == "ae7" and key in DETAILS_AE7:
         return DETAILS_AE7[key]
     return DETAILS[key].replace("hw:AE9,", f"hw:{card.id},").replace("AE-9", card.short)
+
+DETAILS_ZXR = {
+    "monitor": "What PipeWire sends to the ZxR's processed output (hw:ZxR,0), "
+               "the ACM/DSP path: speakers or headphones, as Output Select says.",
+    "direct": DETAILS["direct"],
+    "optical_out": "What PipeWire sends to the ZxR's optical output (hw:ZxR,4: "
+                   "alsa_output.pci-….optical_out). Stereo only, up to 96 kHz, and "
+                   "independent of the main output.",
+    "wuh": "What the ZxR actually plays, after its DSP (the card's What U Hear "
+           "loopback, hw:ZxR,2).",
+    "mic": "The ZxR's microphone input (hw:ZxR,0: alsa_input.pci-….analog-stereo).",
+    "optical": "The ZxR's optical in jack (hw:ZxR,3: alsa_input.pci-….optical_in). "
+               "With no light on the jack it reads silence.",
+    "line_in": DETAILS["line_in"],
+}
 
 
 # PipeWire's sample format -> the bit depth it carries.
@@ -252,7 +299,7 @@ class SilenceDetector:
             self.on_change()
         elif not silent and self.active:
             if sink_state != "running":
-                why = f"playback stopped, AE-9 sink {sink_state}"
+                why = f"playback stopped, sink {sink_state}"
             elif not mon_on:
                 why = "output monitor went quiet"
             elif wuh_ready_since is None:
@@ -315,7 +362,14 @@ class AE9View(QWidget):
         self.gated = gated.GatedDetector(
             self.log, self._silence_changed, note=self._change_note,
             save_dir=os.path.join(os.path.dirname(core.LOG_PATH), "captures"))
-        self.controls = driverstate.ControlWatcher()
+        self.card = core.card()
+        self.short = core.card_short()
+        self.taps = card_taps(self.card)
+        # ONE-SIDED and GATED watch AE-9 driver faults; the ZxR's controls and
+        # DSP are different, so they stay off there (SILENT still runs).
+        self.faults = self.card is None or self.card.key in ("ae9", "ae7")
+        watch = driverstate.ZXR_WATCH if self.card and self.card.key == "zxr" else driverstate.WATCH
+        self.controls = driverstate.ControlWatcher(watch=watch)
         self.driver_state = {}      # watched control -> value
         self.last_change = None     # (text, time) of the latest driver change
         self.first_state = {}       # first values, logged together as one line
@@ -335,8 +389,6 @@ class AE9View(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(14)
         self.fixed = {}
-        self.card = core.card()
-        self.taps = card_taps(self.card)
         # with two of our cards, meter only the detected one's nodes
         self.match_card = self.card if len(core.cards()) > 1 else None
         for key, title, node_name, _gated in self.taps:
@@ -350,7 +402,7 @@ class AE9View(QWidget):
         layout.addWidget(fixed_size_scroll(row_holder), 0)      # its full height, no more needed
 
         streams_row = QHBoxLayout()
-        streams_row.addWidget(label(f"App streams → {core.card_short()}", "sectionTitle"))
+        streams_row.addWidget(label(f"App streams → {self.short}", "sectionTitle"))
         # the card-stopped notice: one line beside the title (full text on
         # hover), so showing it never changes the window's size
         self.card_notice = label("", "cardNotice")
@@ -363,7 +415,7 @@ class AE9View(QWidget):
         self.streams_box = QHBoxLayout()
         self.streams_box.setContentsMargins(0, 0, 0, 0)
         self.streams_box.setSpacing(14)
-        self.no_streams = label("No apps are playing to the AE-9.", "hint")
+        self.no_streams = label(f"No apps are playing to the {self.short}.", "hint")
         self.streams_box.addWidget(self.no_streams)
         self.streams_box.addStretch(1)
         holder = QWidget()
@@ -392,7 +444,7 @@ class AE9View(QWidget):
         layout.addWidget(self.logview)
         self.log.add_view(self.logview)
 
-        self.log(f"SbAe9-AudioMon {__version__} AE-9 mode started (let the AE-9 idle: "
+        self.log(f"SbAe9-AudioMon {__version__} {self.short} mode started (let the {self.short} idle: "
                  f"{'on' if self.let_idle else 'off'}, always capture inputs: "
                  f"{'on' if self.always_capture else 'off'}) | {core.driver_info()}")
         waiting = ae9.ae7_waiting() if self.card is None else None
@@ -438,70 +490,77 @@ class AE9View(QWidget):
             self.silence.update(now, self.fixed["monitor"].tick_peak_db, self.fixed["wuh"].tick_peak_db,
                                 self.wuh_ready_since, self.sink_state or "absent")
 
-        # GATED: like ONE-SIDED below, but not held after a driver change (the
-        # fault starts right after a speakers <-> headphones switch)
-        if pw_held:
-            gate_held = "PipeWire restarted"
-        elif both_why:
-            gate_held = both_why
-        elif self.sink_state != "running":
-            gate_held = f"playback stopped, AE-9 sink {self.sink_state or 'absent'}"
-        elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
-            gate_held = "What U Hear unwired/absent"
-        elif self.silence.active:
-            gate_held = "SILENT"
-        else:
-            gate_held = ""
-        self.gated.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
-                          not gate_held, gate_held)
+        if self.faults:
+            # GATED: like ONE-SIDED below, but not held after a driver change (the
+            # fault starts right after a speakers <-> headphones switch)
+            if pw_held:
+                gate_held = "PipeWire restarted"
+            elif both_why:
+                gate_held = both_why
+            elif self.sink_state != "running":
+                gate_held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
+            elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
+                gate_held = "What U Hear unwired/absent"
+            elif self.silence.active:
+                gate_held = "SILENT"
+            else:
+                gate_held = ""
+            self.gated.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
+                              not gate_held, gate_held)
 
-        # ONE-SIDED: only while What U Hear is wired, settled and not SILENT
-        ds = self.driver_state
-        dsp = ds.get("Direct Mode Switch") == "off"
-        stream_ch = driverstate.channels(self.stream_format)
-        if pw_held:
-            held = "PipeWire restarted"
-        elif both_why or self._settling(now, "onesided"):
-            held = both_why or self._settling(now, "onesided")
-        elif (stream_ch or 2) > 2 or self.fixed["monitor"].channels > 2:
-            held = "multichannel stream (What U Hear carries only the front pair)"
-        elif self.sink_state != "running":
-            held = f"playback stopped, AE-9 sink {self.sink_state or 'absent'}"
-        elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
-            held = "What U Hear unwired/absent"
-        elif self.silence.active:
-            held = "SILENT"
-        elif self.gated.active:
-            held = "GATED"
-        elif ds.get("Mic Monitor Playback Switch") == "on":
-            held = "Mic Monitor on (What U Hear carries the mic)"
-        else:
-            held = ""
-        num = driverstate.number
-        setup = {}
-        if dsp and driverstate.headphone_mode(ds):
-            # headphone mode folds 5.1 into L/R and virtualizes with SBX Surround:
-            # the looser SBX rules; the speaker setup doesn't apply
-            setup["sbx"] = True
-        elif dsp:   # the speaker setup only applies in DSP mode
-            setup["sbx"] = ds.get("SBX Switch") == "on"
-            lvl = num(ds.get("Speaker Level Front L Volume")), num(ds.get("Speaker Level Front R Volume"))
-            if None not in lvl:
-                setup["level_offset_db"] = lvl[1] - lvl[0]
-            dist = num(ds.get("Speaker Distance Front L")), num(ds.get("Speaker Distance Front R"))
-            if None not in dist:
-                setup["side_delay"] = onesided.delay_frames(*dist)
-            setup["no_lows"] = (ds.get("Bass Redirect Switch") == "on"
-                                and ds.get("Speaker Config") in ("2.1", "4.1", "5.1"))
-        self.onesided.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
-                             not held, held, **setup)
+            # ONE-SIDED: only while What U Hear is wired, settled and not SILENT
+            ds = self.driver_state
+            dsp = ds.get("Direct Mode Switch") == "off"
+            stream_ch = driverstate.channels(self.stream_format)
+            if pw_held:
+                held = "PipeWire restarted"
+            elif both_why or self._settling(now, "onesided"):
+                held = both_why or self._settling(now, "onesided")
+            elif (stream_ch or 2) > 2 or self.fixed["monitor"].channels > 2:
+                held = "multichannel stream (What U Hear carries only the front pair)"
+            elif self.sink_state != "running":
+                held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
+            elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
+                held = "What U Hear unwired/absent"
+            elif self.silence.active:
+                held = "SILENT"
+            elif self.gated.active:
+                held = "GATED"
+            elif ds.get("Mic Monitor Playback Switch") == "on":
+                held = "Mic Monitor on (What U Hear carries the mic)"
+            else:
+                held = ""
+            num = driverstate.number
+            setup = {}
+            if dsp and driverstate.headphone_mode(ds):
+                # headphone mode folds 5.1 into L/R and virtualizes with SBX Surround:
+                # the looser SBX rules; the speaker setup doesn't apply
+                setup["sbx"] = True
+            elif dsp:   # the speaker setup only applies in DSP mode
+                setup["sbx"] = ds.get("SBX Switch") == "on"
+                lvl = num(ds.get("Speaker Level Front L Volume")), num(ds.get("Speaker Level Front R Volume"))
+                if None not in lvl:
+                    setup["level_offset_db"] = lvl[1] - lvl[0]
+                dist = num(ds.get("Speaker Distance Front L")), num(ds.get("Speaker Distance Front R"))
+                if None not in dist:
+                    setup["side_delay"] = onesided.delay_frames(*dist)
+                setup["no_lows"] = (ds.get("Bass Redirect Switch") == "on"
+                                    and ds.get("Speaker Config") in ("2.1", "4.1", "5.1"))
+            self.onesided.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
+                                 not held, held, **setup)
 
     def _card_bits(self, key, node):
         """The bits the card itself uses on a fixed tap, or None to go by the
         stream's sample format."""
+        if key == "direct":         # a plain PCM: PipeWire's own format says the depth
+            return None
         if key == "monitor":        # the card's PCM Bit Depth, as it is now
             bits = driverstate.number(self.driver_state.get("PCM Bit Depth"))
-            return int(bits) if bits else None
+            if bits:
+                return int(bits)
+            # the ZxR has no such control: it always plays 24 msbits in 32-bit words
+            fixed = (self.card.features.get("fixed_bits") or "") if self.card else ""
+            return int(fixed.split("-")[0]) if fixed[:2].isdigit() else None
         if key == "optical_out":    # what's on the wire: the open PCM, else PipeWire's format
             fmt = driverstate.read_format(driverstate.hw_params_path(f"pcm{ae9.OPTICAL_OUT[1]}p"))
             return driverstate.wire_bits(fmt or (node_format(node) or {}).get("format"))
@@ -580,10 +639,10 @@ class AE9View(QWidget):
             if fmt and fmt != self.stream_format:
                 if self.stream_format:
                     self.last_change = (f"stream {self.stream_format} → {fmt}", now)
-                    self.log(f"AE-9 stream changed: {fmt}")
+                    self.log(f"{self.short} stream changed: {fmt}")
                     self._settle_for(now, "onesided", "stream restarted")
                 else:
-                    self.log(f"AE-9 stream: {fmt}")
+                    self.log(f"{self.short} stream: {fmt}")
                 self.stream_format = fmt
 
     def _health_changed(self, vals):
@@ -630,7 +689,7 @@ class AE9View(QWidget):
             short = core.card_short()
             self.log(text.replace(f"The {short} stopped answering.", f"{short} stopped answering:", 1))
         elif not first:
-            self.log("AE-9 answering again (driver reloaded): following its controls again")
+            self.log(f"{self.short} answering again (driver reloaded): following its controls again")
         self.card_notice.setVisible(not answering)
 
     def _change_note(self, now):
@@ -694,7 +753,7 @@ class AE9View(QWidget):
         state = sink.state if sink else None
         if state != self.sink_state:
             if sink:
-                self.log(f"AE-9 sink state: {self.sink_state or '-'} → {state}"
+                self.log(f"{self.short} sink state: {self.sink_state or '-'} → {state}"
                          + (f" (error: {sink.error})" if sink.error else ""))
             if state == "running":
                 self._settle_for(now, "onesided", "stream starting")
@@ -710,7 +769,10 @@ class AE9View(QWidget):
             panel = self.fixed[key]
             node = found[key]
             if node is None:
-                panel.note = "no signal" if key == "optical" else "not found"
+                # the AE-9's optical source stays present with no light; a ZxR
+                # only has one when its PipeWire profile exposes the PCM
+                an_ae9_optical = key == "optical" and not (self.card and self.card.key == "zxr")
+                panel.note = "no signal" if an_ae9_optical else "not found"
                 panel.set_format("")
                 self._set_wired(key, title, False, "absent")
                 continue
@@ -733,10 +795,10 @@ class AE9View(QWidget):
                 mirror = self.driver_state.get("Optical Out Mirror Switch", no_switch)
                 panel.note = "idle: jack carries Output" if mirror == "on" else "idle: silent"
             elif hold_off:
-                panel.note = "unwired (AE-9 idle)"
+                panel.note = f"unwired ({self.short} idle)"
             else:
                 panel.note = None if wired else "wiring…"
-            self._set_wired(key, title, wired, f"AE-9 sink {state}" if hold_off else "")
+            self._set_wired(key, title, wired, f"{self.short} sink {state}" if hold_off else "")
 
         wuh_ok = self.wired.get("wuh") and found["wuh"] is not None
         if wuh_ok and self.wuh_ready_since is None:
@@ -840,7 +902,7 @@ class AE9View(QWidget):
         if self.gated.active:
             self.log(f"GATED #{self.gated.count} still active at exit")
         self.controls.stop()
-        self.log("SbAe9-AudioMon AE-9 mode stopped")
+        self.log(f"SbAe9-AudioMon {self.short} mode stopped")
         self.log.remove_view(self.logview)
         self.graph.stop()
         for p in self.fixed.values():

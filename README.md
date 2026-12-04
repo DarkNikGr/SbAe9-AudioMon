@@ -31,6 +31,10 @@ whose driver support is experimental (see [The AE-7](#the-ae-7)).
   `ae9-reload` runs (driver 0.12.13+).
 - **AE-7 (experimental)**: named and metered as an AE-7, with a notice and the
   command to run when the driver's AE-7 support is off.
+- **Sound Blaster ZxR**: metered on its own PCMs (Direct Stereo, Optical Out,
+  What U Hear, Mic, Optical In and Line In). With more than one managed card
+  in the machine, the **Card** selector at the top left picks the one to
+  meter, and remembers it.
 - **Lets the card idle**: meters never keep the AE-9 awake by default.
 - **Manual Meters**: two 2 to 8 channel meters you wire up by hand.
 - The same four palettes, **Glass** look and UI scaling as Sound Blaster
@@ -466,6 +470,35 @@ driver 0.14.0 the AE-7 has an optical out too (44.1-96 kHz), and AudioMon
 adds its Optical Out meter. The AE-7 has no optical in, rear RCA in or head unit. The
 driver's `docs/AE7.md` has the rest. Thanks to [s3boun3t](https://github.com/s3boun3t) for testing on an
 AE-7.
+
+---
+
+## The Sound Blaster ZxR
+
+The ZxR is recognised by its ALSA id (`ZxR`), its `SB-ZxR` card driver name,
+its PCI ids (1102:0012, subsystem 0033) or the driver's "Card Model" control.
+Its meters follow its real PCMs rather than the AE-9's:
+
+| Meter | PCM |
+|---|---|
+| Output | playback 0, `ZxR ACM` (processed) |
+| Direct Stereo | playback 1, `ZxR Direct Stereo` |
+| Optical Out | playback 4, `ZxR Optical Out` |
+| What U Hear | capture 2 |
+| Mic | capture 0 |
+| Optical In | capture 3 |
+| Line In | capture 6 |
+
+A meter is offered only when the driver has its PCM, so a card (or a running
+driver) without one simply has fewer meters; an absent PipeWire node reads
+"not found" instead of failing. The AE-9's ONE-SIDED and GATED fault checks
+are specific to that card's DSP controls, so they stay off on a ZxR (SILENT
+still runs).
+
+With an AE-9, AE-7 or ZxR (or more than one) in the machine, the **Card**
+selector at the top left of the window lists every managed card; the pick is
+saved in the settings and used again next time. The title bar, sidebar,
+status bar and meters all follow it.
 
 ---
 

@@ -35,6 +35,15 @@ _done = False
 
 REAL = {}   # the real classes, before the fakes replace them
 
+# The ZxR is registered by audiomon/zxr.py, not in the vendored kit, so its
+# fake card lives here (same shape as kit_testing.AE9_CARD). Its PCMs, as on
+# the real card: 0p/1p/4p playback, 0c/2c/3c/6c capture.
+ZXR_CARD = ("ZxR", "Sound Blaster ZxR", "Creative Labs Sound Blaster ZxR at 0xf7e04000 irq 98",
+            (0x1102, 0x0033), "snd-hda-codec-creative-ae9",
+            ("0p", "0c", "1p", "2c", "3c", "4p", "6c"))
+ZXR_CARD_FEW = ("ZxR", "Sound Blaster ZxR", "Creative Labs Sound Blaster ZxR at 0xf7e04000 irq 98",
+                (0x1102, 0x0033), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c"))
+
 # What driver 0.10.0 starts with on the real machine.
 DRIVER_STATE = {"Headphone Profile": "Off", "PCM Bit Depth": "24-bit", "Direct Mode Switch": "on",
                 "Head Unit Output": "Headphones", "SBX Switch": "off", "Speaker Config": "2.1",
@@ -136,6 +145,8 @@ def reset(**card):
     # no AE-7 on the fake PCI bus, and no park files (testing.fake_ae7_pci adds them)
     shutil.rmtree(os.path.join(SOUND_ROOT, "sys", "bus", "pci", "devices"), ignore_errors=True)
     shutil.rmtree(os.path.join(SOUND_ROOT, "etc"), ignore_errors=True)
+    from audiomon import core
+    core.select_card("")                # no pick left over from another test
     sound_tree(testing.AE9_CARD)        # card detection finds the AE-9, never the host's cards
     # driver 0.12.0: Rear RCA In and Optical Out too
     PW = testing.FakePipeWire(**dict(dict(rear_rca=True, optical_out=True), **card))

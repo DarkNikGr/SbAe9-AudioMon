@@ -154,15 +154,18 @@ def is_ae9(n, card=None):
 def find_ae9(snap, card=None):
     """Locate the card's nodes (`card`: only that card's, for a machine with
     two of our cards). Returns dict key -> node (or None)."""
-    found = {"monitor": None, "optical_out": None, "wuh": None, "mic": None,
-             "optical": None, "rear_rca": None}
+    found = {"monitor": None, "direct": None, "optical_out": None, "wuh": None,
+             "mic": None, "optical": None, "rear_rca": None, "line_in": None}
     for n in sorted(snap.nodes.values(), key=lambda n: n.id):
         if is_ours(n) or not is_ae9(n, card):
             continue
         name = n.name.lower()
         if n.media_class == "Audio/Sink":
-            if ae9.output_kind(n.props) == "optical_out":
+            kind = ae9.output_kind(n.props)
+            if kind == "optical_out":
                 found["optical_out"] = found["optical_out"] or n
+            elif kind == "direct":
+                found["direct"] = found["direct"] or n
             elif found["monitor"] is None or ("analog" in name and "analog" not in found["monitor"].name):
                 found["monitor"] = n
         elif n.media_class == "Audio/Source":
@@ -176,6 +179,8 @@ def find_ae9(snap, card=None):
                 found["optical"] = found["optical"] or n
             elif kind == "rear_rca":
                 found["rear_rca"] = found["rear_rca"] or n
+            elif kind == "line_in":
+                found["line_in"] = found["line_in"] or n
             elif found["mic"] is None or ("analog" in name and "analog" not in found["mic"].name):
                 found["mic"] = n
     return found

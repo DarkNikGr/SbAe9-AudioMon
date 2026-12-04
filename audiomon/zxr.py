@@ -41,7 +41,7 @@ _FEATURES = {
     "dsd": False,                # no native DSD
     "hp_gain": "software",       # ACM 600 Ohm Gain (a boolean)
     "hp_gain_names": ("Low (0 dB)", "600 Ohm"),
-    "dsp_51_analog": False,      # stereo card
+    "dsp_51_analog": True,       # 5.1 analog on PCM 0
     "optical_out": True,         # always PCM 4, no switch
     "optical_out_max": 96000,    # the ZxR optical output tops out at 96 kHz
     "dac_filters": 0,
@@ -51,8 +51,8 @@ _FEATURES = {
     "line_in": True,             # capture PCM 6
     "input_select": False,
     "front_mic": False,
-    "speaker_setup": False,      # no bass redirect / levels / distances
-    "scout": False,              # no Scout Mode control
+    "speaker_setup": True,       # levels, distances, bass redirect, full-range
+    "scout": True,               # Scout Mode is implemented
     "output_select": True,       # one "Output Select": Headphones/Speakers/Direct Stereo
     "direct_select": True,       # Direct Mode is a value of that control
     "single_output": True,       # one PipeWire sink; PCM 0 plays every output

@@ -7,9 +7,15 @@ from the app side instead: a Model appended to boards.MODELS, the kit's name,
 driver-name and PCM-device checks widened for it, and the PCM devices mapped
 to the ZxR's jacks:
 
-    playback  0 ZxR ACM (processed stereo)   1 ZxR Direct Stereo   4 ZxR Optical Out
+    playback  0 ZxR ACM  (Speakers, Headphones and Direct Stereo)
+              1 raw-ALSA Direct Stereo (not a managed PipeWire sink)
+              4 ZxR Optical Out
     capture   0 ZxR Mic                      2 ZxR What U Hear
               3 ZxR Optical In               6 ZxR Line In
+
+The driver's single-output mode plays every Output Select mode on PCM 0.
+PCM 1 remains only a raw-ALSA alternative for players that open the hardware
+directly; it is not metered as a second output.
 
 The proper fix belongs in SbAe9-Kit (a zxr Model, and a card_driver field for
 the "SB-ZxR" card driver name); this module can go away once that lands.
@@ -49,6 +55,7 @@ _FEATURES = {
     "scout": False,              # no Scout Mode control
     "output_select": True,       # one "Output Select": Headphones/Speakers/Direct Stereo
     "direct_select": True,       # Direct Mode is a value of that control
+    "single_output": True,       # one PipeWire sink; PCM 0 plays every output
     "master_step": 1.0,          # Master Playback Volume: 0..90, 1 dB per step
     "master_switch": False,      # no Master Playback Switch
     "eq_zero": 0,                # EQ -120..120, 0 = 0 dB
@@ -69,11 +76,6 @@ ZXR = boards.Model(
 
 _OUR_DRIVERS = {boards.DRIVER, ZXR_DRIVER.replace("-", "_")}
 _registered = False
-
-# The ZxR's PCM device -> the app's meter key.
-_OUTPUT_DEVICES = {4: "optical_out", 1: "direct"}
-_INPUT_DEVICES = {2: "what_u_hear", 3: "optical_in", 6: "line_in", 0: "mic"}
-
 
 def _model_by_name(text):
     """boards.model_by_name(), with the ZxR's name handled explicitly (the
@@ -147,16 +149,18 @@ def _is_zxr(props):
 
 
 def _output_kind(props):
-    """ae9.output_kind(), with the ZxR's PCMs: 1 is Direct Stereo, 4 is the
-    optical output, 0 the processed (main) output."""
+    """ae9.output_kind(), with the ZxR's PCMs: 4 is the optical output and 0
+    is the one managed output, whatever Output Select says (Speakers,
+    Headphones or Direct Stereo). PCM 1 is a raw-ALSA alternative, never a
+    managed PipeWire sink."""
     if _is_zxr(props):
         name = str(props.get("node.name", "")).lower()
         desc = str(props.get("node.description", "")).lower()
         dev = _zxr_dev(props)
         if dev == 4 or "optical" in name or "iec958" in name or "optical out" in desc:
             return "optical_out"
-        if dev == 1 or "direct" in name or "direct stereo" in desc:
-            return "direct"
+        if dev == 1:
+            return "raw_alt"
         return "main"
     return _real_output_kind(props)
 

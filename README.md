@@ -31,10 +31,10 @@ whose driver support is experimental (see [The AE-7](#the-ae-7)).
   `ae9-reload` runs (driver 0.12.13+).
 - **AE-7 (experimental)**: named and metered as an AE-7, with a notice and the
   command to run when the driver's AE-7 support is off.
-- **Sound Blaster ZxR**: metered on its own PCMs (Direct Stereo, Optical Out,
-  What U Hear, Mic, Optical In and Line In). With more than one managed card
-  in the machine, the **Card** selector at the top left picks the one to
-  meter, and remembers it.
+- **Sound Blaster ZxR**: one output meter on PCM 0 for Speakers, Headphones
+  and Direct Stereo, plus Optical Out, What U Hear, Mic, Optical In and Line
+  In. With more than one managed card in the machine, the **Card** selector
+  at the top left picks the one to meter, and remembers it.
 - **Lets the card idle**: meters never keep the AE-9 awake by default.
 - **Manual Meters**: two 2 to 8 channel meters you wire up by hand.
 - The same four palettes, **Glass** look and UI scaling as Sound Blaster
@@ -481,13 +481,18 @@ Its meters follow its real PCMs rather than the AE-9's:
 
 | Meter | PCM |
 |---|---|
-| Output | playback 0, `ZxR ACM` (processed) |
-| Direct Stereo | playback 1, `ZxR Direct Stereo` |
+| Output | playback 0, `ZxR ACM` — Speakers, Headphones and Direct Stereo |
 | Optical Out | playback 4, `ZxR Optical Out` |
 | What U Hear | capture 2 |
 | Mic | capture 0 |
 | Optical In | capture 3 |
 | Line In | capture 6 |
+
+**This needs the driver's single-output mode**, where Direct Stereo also
+plays on playback PCM 0. The output meter then stays on PCM 0 in all three
+`Output Select` modes. On an older driver that routed Direct Stereo to PCM 1,
+AudioMon doesn't show a separate Direct meter: PCM 1 remains only a raw-ALSA
+alternative for players that open the hardware directly.
 
 A meter is offered only when the driver has its PCM, so a card (or a running
 driver) without one simply has fewer meters; an absent PipeWire node reads

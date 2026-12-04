@@ -12,10 +12,13 @@ Blaster AE-9. A debugging companion to
 - Sound Blaster ZxR support. The card is recognised by its ALSA id (`ZxR`),
   its `SB-ZxR` card driver name, its PCI ids (1102:0012, subsystem 0033) or
   the driver's "Card Model" control. Its meters map to the card's own PCMs:
-  playback 0 (`ZxR ACM`), 1 (`ZxR Direct Stereo`) and 4 (`ZxR Optical Out`);
-  capture 0 (mic), 2 (What U Hear), 3 (Optical In) and 6 (Line In). A meter
-  whose PCM the driver doesn't offer is hidden, and a missing PipeWire node
-  reads "not found" instead of failing.
+  playback 0 (`ZxR ACM`; Speakers, Headphones and Direct Stereo) and 4
+  (`ZxR Optical Out`); capture 0 (mic), 2 (What U Hear), 3 (Optical In) and
+  6 (Line In). A meter whose PCM the driver doesn't offer is hidden, and a
+  missing PipeWire node reads "not found" instead of failing.
+  **Requires the driver's single-output mode:** Direct Stereo plays on PCM 0
+  in all `Output Select` modes. On an older driver PCM 1 remains a raw-ALSA
+  alternative only, and there is no separate Direct Stereo meter.
 - A **Card** selector at the top left of the window lists every managed card
   (AE-9, AE-7, ZxR). The pick is saved in the settings and the meters, title
   bar, sidebar and status bar follow it; with one card the list still shows

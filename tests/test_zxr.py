@@ -16,7 +16,7 @@ from sbae9kit import ae9, testing  # noqa: E402
 from audiomon import core, driverstate, monitor, pipewire  # noqa: E402
 from test_ae9_monitor import MonitorTest, process  # noqa: E402
 
-ZXR_TAPS = ["monitor", "direct", "optical_out", "wuh", "mic", "optical", "line_in"]
+ZXR_TAPS = ["monitor", "optical_out", "wuh", "mic", "optical", "line_in"]
 
 
 def node(i, media_class, name, dev, desc="", path=None, driver="SB-ZxR",
@@ -81,7 +81,7 @@ class Taps(unittest.TestCase):
         taps = self.taps()
         self.assertEqual(list(taps), ZXR_TAPS)
         self.assertEqual(taps["monitor"], "ZxR Output (monitor)")
-        self.assertEqual(taps["direct"], "ZxR Direct Stereo")
+        self.assertNotIn("direct", taps)          # Direct Stereo plays on PCM 0
         self.assertEqual(taps["optical_out"], "ZxR Optical Out (monitor)")
         self.assertEqual(taps["wuh"], "ZxR What U Hear")
         self.assertEqual(taps["mic"], "ZxR Mic")          # no head unit
@@ -123,8 +123,24 @@ class PipeWireNodes(unittest.TestCase):
             node(7, "Audio/Source", "alsa_input.pci-x.line_in", 6, "ZxR Line In"),
         ])
         self.assertEqual({k: v.id if v else None for k, v in found.items()},
-                         {"monitor": 1, "direct": 2, "optical_out": 3, "wuh": 5,
+                         {"monitor": 1, "optical_out": 3, "wuh": 5,
                           "mic": 4, "optical": 6, "rear_rca": None, "line_in": 7})
+        self.assertNotIn("direct", found)   # PCM 1 is raw-ALSA only
+
+    def test_direct_stereo_plays_on_pcm0(self):
+        found = self.found([
+            node(1, "Audio/Sink", "alsa_output.pci-x.direct-stereo", 0,
+                 "ZxR Direct Stereo", path="hw:ZxR,0"),
+        ])
+        self.assertEqual(found["monitor"].id, 1)
+        self.assertEqual(ae9.output_kind(found["monitor"].props), "main")
+
+    def test_pcm1_is_not_the_managed_sink(self):
+        found = self.found([
+            node(1, "Audio/Sink", "alsa_output.pci-x.direct-stereo", 1,
+                 "ZxR Direct Stereo", path="hw:ZxR,1"),
+        ])
+        self.assertIsNone(found["monitor"])
 
     def test_numeric_paths_with_the_sb_zxr_driver(self):
         found = self.found([
@@ -133,15 +149,16 @@ class PipeWireNodes(unittest.TestCase):
             node(2, "Audio/Sink", "alsa_output.pci-x.direct-stereo", 1,
                  path="hw:4,1", driver="SB-ZxR"),
         ])
-        self.assertEqual(found["monitor"].id, 1)
-        self.assertEqual(found["direct"].id, 2)
+        self.assertEqual(found["monitor"].id, 1)   # PCM 1 never takes over
 
     def test_the_kit_accepts_sb_zxr(self):
         props = {"api.alsa.path": "hw:ZxR,1", "alsa.id": "ZxR",
                  "alsa.driver_name": "SB-ZxR", "alsa.card_name": "Sound Blaster ZxR"}
         self.assertTrue(ae9.is_our_card(props, self.card))
         self.assertEqual(ae9._our_dev(props), 1)
-        self.assertEqual(ae9.output_kind(props), "direct")
+        self.assertEqual(ae9.output_kind(props), "raw_alt")
+        props.update({"api.alsa.path": "hw:ZxR,0", "node.description": "ZxR Direct Stereo"})
+        self.assertEqual(ae9.output_kind(props), "main")
 
     def test_an_ae9_node_is_not_a_zxr_node(self):
         props = {"api.alsa.path": "hw:AE9,1", "alsa.id": "AE9",
@@ -170,8 +187,9 @@ class Selector(MonitorTest):
         self.assertEqual(self.win.cfg["card"], "zxr")
         self.assertEqual(core.picked_card(), "zxr")
         self.assertEqual(list(self.view.fixed), ZXR_TAPS)
+        self.assertNotIn("direct", self.view.fixed)
         # the AE-9 fake graph has no ZxR nodes: absent, never a crash
-        self.assertEqual(self.view.fixed["direct"].note, "not found")
+        self.assertEqual(self.view.fixed["optical"].note, "not found")
         self.assertIn("ZxR Output (monitor): not found", self.log_text())
 
     def tearDown(self):

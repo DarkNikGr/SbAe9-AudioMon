@@ -101,12 +101,11 @@ FIXED_TAPS = (
     ("rear_rca", "AE-9 Rear RCA In", "sbae9-audiomon.ae9.rear_rca", True),
 )
 
-# The Sound Blaster ZxR: its own jacks are different ALSA PCMs. Direct
-# Stereo is playback device 1 (its own sink next to the processed device 0),
-# and the line input is capture device 6.
+# The Sound Blaster ZxR: its own jacks are different ALSA PCMs. The
+# driver's single-output mode plays Speakers, Headphones and Direct Stereo
+# on playback PCM 0, so there is one output meter (PCM 1 is raw-ALSA only).
 ZXR_TAPS = (
     ("monitor", "ZxR Output (monitor)", "sbae9-audiomon.zxr.monitor", False),
-    ("direct", "ZxR Direct Stereo", "sbae9-audiomon.zxr.direct", False),
     ("optical_out", "ZxR Optical Out (monitor)", "sbae9-audiomon.zxr.optical_out", False),
     ("wuh", "ZxR What U Hear", "sbae9-audiomon.zxr.wuh", True),
     ("mic", "ZxR Mic", "sbae9-audiomon.zxr.mic", True),
@@ -123,7 +122,7 @@ TAP_PCMS = {
             "optical": "1c", "rear_rca": "3c"},
     "ae7": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
             "optical": "1c", "rear_rca": "3c"},
-    "zxr": {"direct": "1p", "optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
+    "zxr": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
             "optical": "3c", "line_in": "6c"},
 }
 
@@ -150,7 +149,7 @@ def card_taps(card=None):
 
 # On screen each meter shows a short name (and its state); where it is, jack by
 # jack, is on hover.
-SHORT_NAMES = {"monitor": "Output", "direct": "Direct Stereo", "optical_out": "Optical Out",
+SHORT_NAMES = {"monitor": "Output", "optical_out": "Optical Out",
                "wuh": "What U Hear", "mic": "Mic / Aux", "optical": "Optical In",
                "rear_rca": "Rear RCA In", "line_in": "Line In"}
 DETAILS = {
@@ -174,9 +173,6 @@ DETAILS = {
     "rear_rca": "The head unit's rear RCA L/R input jacks, recorded alongside the mic "
                 "(hw:AE9,3: alsa_input.pci-….rear_rca on driver 0.11.0+, or alsa_input.ae9_rear_rca "
                 "on 0.10.1 with config/ae9-rear-rca-in.conf).",
-    "direct": "What PipeWire sends to the ZxR's Direct Stereo output (hw:ZxR,1). "
-              "The card's Output Select picks this PCM instead of the processed one "
-              "(hw:ZxR,0), so only one of the two carries the main output at a time.",
     "line_in": "The ZxR's Line In jack (hw:ZxR,6: alsa_input.pci-….line_in).",
 }
 
@@ -205,9 +201,9 @@ def details(key, card=None):
     return DETAILS[key].replace("hw:AE9,", f"hw:{card.id},").replace("AE-9", card.short)
 
 DETAILS_ZXR = {
-    "monitor": "What PipeWire sends to the ZxR's processed output (hw:ZxR,0), "
-               "the ACM/DSP path: speakers or headphones, as Output Select says.",
-    "direct": DETAILS["direct"],
+    "monitor": "What PipeWire sends to the ZxR's one output (hw:ZxR,0): "
+               "Speakers, Headphones or Direct Stereo, as Output Select says. "
+               "PCM 1 is a raw-ALSA alternative and isn't metered separately.",
     "optical_out": "What PipeWire sends to the ZxR's optical output (hw:ZxR,4: "
                    "alsa_output.pci-….optical_out). Stereo only, up to 96 kHz, and "
                    "independent of the main output.",
@@ -552,8 +548,6 @@ class AE9View(QWidget):
     def _card_bits(self, key, node):
         """The bits the card itself uses on a fixed tap, or None to go by the
         stream's sample format."""
-        if key == "direct":         # a plain PCM: PipeWire's own format says the depth
-            return None
         if key == "monitor":        # the card's PCM Bit Depth, as it is now
             bits = driverstate.number(self.driver_state.get("PCM Bit Depth"))
             if bits:

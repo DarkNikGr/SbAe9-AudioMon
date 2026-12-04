@@ -111,7 +111,7 @@ def choose_channels(n):
 # Card detection: sbae9kit's detect_cards(): the ALSA id, card names and PCI
 # subsystem, told what the driver's "Card Model" control says (0.13.0+).
 _found = []                  # [cards] once looked, until redetect()
-_pick = [""]                 # the card selector's pick (key or ALSA id); "" = the first
+_pick = [""]                 # the card menu's pick (ALSA id, or a model key); "" = the first
 
 
 def cards():
@@ -126,7 +126,7 @@ def card():
     """The card AudioMon meters: the picked one (card selector) when it's
     here, else the first on the AE driver. None when there's none."""
     found = cards()
-    pick = _pick[0]
+    pick = _pick[0].lower()
     for c in found:
         if pick and pick in (c.key.lower(), c.id.lower()):
             return c
@@ -134,24 +134,25 @@ def card():
 
 
 def select_card(key):
-    """Meter this card (its model key, "ae9" / "ae7" / "zxr", or ALSA id).
-    None or "": the first card. Returns the card now in use (card())."""
-    _pick[0] = (key or "").lower()
+    """Meter this card: its ALSA id ("AE9" / "ZxR", as the card menu passes
+    it) or its model key ("ae9" / "zxr"). None or "": the first card. Returns
+    the card now in use (card())."""
+    _pick[0] = key or ""
     return card()
 
 
 def picked_card():
-    """The key select_card() was given ("" when the first card is used)."""
+    """What select_card() was given ("" when the first card is used)."""
     return _pick[0]
 
 
 def card_label(c, among=None):
-    """A card's name in the selector: "AE-9 (AE9)"; with a same-named twin,
+    """A card's name in the card menu: "AE-9"; with a same-named twin,
     "AE-9 (card 2)" instead (ALSA card numbers change between boots, so they
     never go in the saved settings)."""
     among = cards() if among is None else among
     twin = sum(1 for o in among if o.short == c.short) > 1
-    return f"{c.short} (card {c.index})" if twin else f"{c.short} ({c.id})"
+    return f"{c.short} (card {c.index})" if twin else c.short
 
 
 def redetect():

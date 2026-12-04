@@ -19,10 +19,11 @@ Blaster AE-9. A debugging companion to
   **Requires the driver's single-output mode:** Direct Stereo plays on PCM 0
   in all `Output Select` modes. On an older driver PCM 1 remains a raw-ALSA
   alternative only, and there is no separate Direct Stereo meter.
-- A **Card** selector at the top left of the window lists every managed card
-  (AE-9, AE-7, ZxR). The pick is saved in the settings and the meters, title
-  bar, sidebar and status bar follow it; with one card the list still shows
-  it, read-only.
+- The title bar's card pick is the same widget as Sound Blaster Command's:
+  the managed card's name, with a drop-down arrow and a checkable menu of
+  every managed card (AE-9, AE-7, ZxR) only when there are two or more. The
+  pick is saved in the settings as the card's ALSA id, and the meters, title
+  bar, sidebar and status bar follow it.
 - PipeWire node matching accepts the ZxR's `SB-ZxR` card driver name as well
   as the AE driver module.
 

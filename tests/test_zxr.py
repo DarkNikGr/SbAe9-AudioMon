@@ -172,20 +172,27 @@ class Selector(MonitorTest):
     cards = (testing.AE9_CARD, support.ZXR_CARD)
 
     def test_lists_both_cards_and_switches(self):
-        combo = self.win.title_bar.card_combo
-        self.assertEqual([combo.itemText(i) for i in range(combo.count())],
-                         ["AE-9 (AE9)", "ZxR (ZxR)"])
-        self.assertEqual([combo.itemData(i) for i in range(combo.count())], ["ae9", "zxr"])
-        self.assertTrue(combo.isEnabled())
+        card_name = self.win.title_bar.card_name
+        self.assertEqual(card_name.name.text(), "AE-9")
+        self.assertTrue(card_name.many())
+        self.assertTrue(card_name.arrow.isVisibleTo(self.win))
+        self.assertIn("Creative Labs Sound Blaster AE-9", card_name.name.toolTip())
         self.assertEqual(list(self.view.fixed), [key for key, *_ in monitor.FIXED_TAPS])
 
-        self.win.select_card("zxr")
+        menu = card_name.build_menu()
+        actions = menu.actions()
+        self.assertEqual([a.text() for a in actions], ["AE-9", "ZxR"])
+        self.assertEqual([a.isChecked() for a in actions], [True, False])
+        self.assertIn("Creative Labs Sound Blaster ZxR", actions[1].toolTip())
+
+        actions[1].trigger()                 # what the menu does
         process(250)
         self.assertEqual(self.win.windowTitle(), "SbAe9-AudioMon — ZxR")
+        self.assertEqual(card_name.name.text(), "ZxR")
         self.assertEqual(self.win.device_lbl.text(), "ZxR")
         self.assertEqual(self.win.side_caption.text(), "ZxR Monitoring")
-        self.assertEqual(self.win.cfg["card"], "zxr")
-        self.assertEqual(core.picked_card(), "zxr")
+        self.assertEqual(self.win.cfg["card"], "ZxR")     # the ALSA id, as SBC saves it
+        self.assertEqual(core.picked_card(), "ZxR")
         self.assertEqual(list(self.view.fixed), ZXR_TAPS)
         self.assertNotIn("direct", self.view.fixed)
         # the AE-9 fake graph has no ZxR nodes: absent, never a crash
@@ -202,6 +209,16 @@ class Selector(MonitorTest):
             core.save_config(cfg)
         except (OSError, ValueError):
             pass
+
+
+class SelectorOneCard(MonitorTest):
+    def test_one_card_shows_only_the_name(self):
+        card_name = self.win.title_bar.card_name
+        self.assertEqual(card_name.name.text(), "AE-9")
+        self.assertFalse(card_name.many())
+        self.assertFalse(card_name.arrow.isVisibleTo(self.win))
+        self.assertEqual(card_name.name.toolTip(), "")
+        self.assertEqual([a.text() for a in card_name.build_menu().actions()], ["AE-9"])
 
 
 if __name__ == "__main__":

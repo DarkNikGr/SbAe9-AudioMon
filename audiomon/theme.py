@@ -213,6 +213,7 @@ QPushButton:hover {{ background: {PANEL_HI}; }}
 QPushButton:pressed {{ background: {PANEL_LO}; }}
 QToolButton {{ background: transparent; border: none; padding: 4px; border-radius: 3px; }}
 QToolButton:hover {{ background: {rgba(OVERLAY, 0.08)}; }}
+QToolButton::menu-indicator {{ image: none; }}
 QComboBox {{
     background: {PANEL}; border: none; padding: 5px 10px; border-radius: 2px; min-height: 20px;
     font-size: 14px; font-weight: 600;
@@ -224,6 +225,13 @@ QComboBox QAbstractItemView {{
     background: {LIST_BG}; border: 1px solid {POPUP_BORDER}; selection-background-color: {ACCENT};
     selection-color: {ACCENT_TEXT}; outline: none; padding: 4px;
 }}
+
+QMenu {{ background: {POPUP}; border: 1px solid {POPUP_BORDER}; padding: 6px 0; }}
+QMenu::item {{ padding: 8px 34px 8px 20px; }}
+QMenu::item:selected {{ background: {rgba(ACCENT, 0.35)}; }}
+QMenu::item:disabled {{ color: {DIM}; }}
+QMenu::separator {{ height: 1px; background: {POPUP_BORDER}; margin: 4px 8px; }}
+
 QCheckBox {{ spacing: 10px; font-size: 15px; }}
 QCheckBox:disabled {{ color: {DIM}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 2px solid {TEXT}; border-radius: 2px; }}

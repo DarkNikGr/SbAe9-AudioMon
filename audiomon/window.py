@@ -3,11 +3,11 @@
 
 import time
 
-from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton,
-    QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton,
+    QRadioButton, QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from sbae9kit import frame
@@ -271,10 +271,78 @@ class SettingsPage(Page):
         super().showEvent(e)
 
 
+class CardName(QWidget):
+    """The title bar's card name ("AE-9"), exactly like Sound Blaster
+    Command's: with two of our cards in the machine it gets a drop-down
+    arrow, a menu of the cards, to pick the one to manage."""
+
+    picked = Signal(str)       # the ALSA id of the card picked in the menu
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(2)
+        self.name = label(core.card_short(), "deviceName")
+        h.addWidget(self.name)
+        self.arrow = QToolButton()
+        self.arrow.setObjectName("cardMenu")
+        self.arrow.setIcon(make_icon("chevron-down", T.ACCENT, active=T.ACCENT_HI, size=16))
+        self.arrow.setIconSize(QSize(16, 16))
+        self.arrow.setFixedSize(24, 24)
+        self.arrow.setAutoRaise(True)
+        self.arrow.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.arrow.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.arrow.setToolTip("Pick the card to manage")
+        self.arrow.setStyleSheet("QToolButton { border: none; background: transparent; }")
+        self.arrow.clicked.connect(self.show_menu)
+        h.addWidget(self.arrow)
+        h.addStretch()
+        self.menu = QMenu(self)
+        self.update_cards()
+
+    def many(self):
+        return len(core.cards()) > 1
+
+    def update_cards(self):
+        """The name of the managed card, and the arrow only with two or more."""
+        self.name.setText(core.card_short())
+        many = self.many()
+        self.arrow.setVisible(many)
+        self.name.setCursor(Qt.CursorShape.PointingHandCursor if many else Qt.CursorShape.ArrowCursor)
+        b = core.card()
+        self.name.setToolTip((b.longname or b.name) if b and many else "")
+
+    def build_menu(self):
+        """One checkable entry per card; the managed one checked."""
+        self.menu.clear()
+        found, now = core.cards(), core.card()
+        for c in found:
+            a = self.menu.addAction(core.card_label(c, found))
+            a.setCheckable(True)
+            a.setChecked(bool(now) and c.id == now.id)
+            a.setToolTip(c.longname or c.name)
+            a.triggered.connect(lambda _=False, cid=c.id: self.picked.emit(cid))
+        self.menu.setToolTipsVisible(True)
+        return self.menu
+
+    def show_menu(self):
+        if not self.many():
+            return
+        self.build_menu().popup(self.mapToGlobal(self.name.geometry().bottomLeft()))
+
+    def mousePressEvent(self, e):
+        if self.many() and e.button() == Qt.MouseButton.LeftButton:
+            self.show_menu()
+            e.accept()
+        else:
+            super().mousePressEvent(e)
+
+
 class AppTitleBar(frame.TitleBar):
     """The window's header on the kit's TitleBar (drag to move, double-click
-    to maximize when frameless): the app's name, the card selector, window
-    buttons."""
+    to maximize when frameless): the app's name, the card name and its menu,
+    window buttons — laid out like Sound Blaster Command's title bar."""
 
     def __init__(self, win):
         super().__init__(win)
@@ -285,18 +353,9 @@ class AppTitleBar(frame.TitleBar):
         names = QVBoxLayout()
         names.setSpacing(0)
         names.addWidget(label("SbAe9-AudioMon", "appTitle"))
-        cards_row = QHBoxLayout()
-        cards_row.setContentsMargins(0, 0, 0, 0)
-        cards_row.setSpacing(6)
-        cards_row.addWidget(label("Card", "hint"))
-        self.card_combo = QComboBox()
-        self.card_combo.setObjectName("cardSelector")
-        self.card_combo.setToolTip("The card to meter (AE-9, AE-7 or ZxR)")
-        self.card_combo.setMinimumContentsLength(12)
-        self.card_combo.currentIndexChanged.connect(self._picked)
-        cards_row.addWidget(self.card_combo)
-        cards_row.addStretch(1)
-        names.addLayout(cards_row)
+        self.card_name = CardName()
+        self.card_name.picked.connect(win.select_card)
+        names.addWidget(self.card_name)
         h.addLayout(names)
         h.addStretch(1)
         self.buttons = []
@@ -314,34 +373,10 @@ class AppTitleBar(frame.TitleBar):
             b.clicked.connect(slot)
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
             self.buttons.append(b)
-        self.refresh_cards()
 
     def refresh_cards(self):
-        """List every managed card (AE-9, AE-7, ZxR) and show the picked one.
-        With one card the list still shows it, but can't be changed."""
-        found = core.cards()
-        current = core.card()
-        combo = self.card_combo
-        with QSignalBlocker(combo):
-            combo.clear()
-            for c in found:
-                combo.addItem(core.card_label(c, found), c.key)
-                combo.setItemData(combo.count() - 1, c.longname or c.name,
-                                  Qt.ItemDataRole.ToolTipRole)
-            if not found:
-                combo.addItem("No card", "")
-            index = combo.findData(current.key) if current else -1
-            combo.setCurrentIndex(max(index, 0) if found else 0)
-            combo.setEnabled(len(found) > 1)
-            combo.setToolTip("The card to meter (AE-9, AE-7 or ZxR). "
-                             "The pick is saved for the next start."
-                             if len(found) > 1 else
-                             "The only managed card found (the pick is saved for the next start).")
-
-    def _picked(self, index):
-        key = self.card_combo.itemData(index)
-        if key:
-            self.win.select_card(key)
+        """The managed card's name, and the arrow only with two or more."""
+        self.card_name.update_cards()
 
 
 NAV = (("Monitor", "wave"), ("Event Log", "log"), None, ("Manual Meters", "mixer"))
@@ -524,13 +559,14 @@ class MainWindow(QWidget):
             save_config(self.cfg)
 
     def select_card(self, key):
-        """Meter another managed card (the title bar's Card selector). The
-        pick is saved, and the meters rebuild for the new card."""
+        """Meter another managed card (the title bar's card menu). The pick is
+        saved as its ALSA id, like Sound Blaster Command, and the meters
+        rebuild for the new card."""
         card = core.select_card(key)
         if card is None:
             return
-        if self.cfg.get("card") != card.key:
-            self.cfg["card"] = card.key
+        if self.cfg.get("card") != card.id:
+            self.cfg["card"] = card.id
             save_config(self.cfg)
         self.log(f"Card: {card.short} ({card.id})")
         self._update_card_ui()

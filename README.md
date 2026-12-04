@@ -33,8 +33,9 @@ whose driver support is experimental (see [The AE-7](#the-ae-7)).
   command to run when the driver's AE-7 support is off.
 - **Sound Blaster ZxR**: one output meter on PCM 0 for Speakers, Headphones
   and Direct Stereo, plus Optical Out, What U Hear, Mic, Optical In and Line
-  In. With more than one managed card in the machine, the **Card** selector
-  at the top left picks the one to meter, and remembers it.
+  In. With more than one managed card in the machine, the card name at the
+  top left has Sound Blaster Command's drop-down menu to pick the one to
+  meter, and remembers it.
 - **Lets the card idle**: meters never keep the AE-9 awake by default.
 - **Manual Meters**: two 2 to 8 channel meters you wire up by hand.
 - The same four palettes, **Glass** look and UI scaling as Sound Blaster
@@ -500,10 +501,12 @@ driver) without one simply has fewer meters; an absent PipeWire node reads
 are specific to that card's DSP controls, so they stay off on a ZxR (SILENT
 still runs).
 
-With an AE-9, AE-7 or ZxR (or more than one) in the machine, the **Card**
-selector at the top left of the window lists every managed card; the pick is
-saved in the settings and used again next time. The title bar, sidebar,
-status bar and meters all follow it.
+With an AE-9, AE-7 or ZxR (or more than one) in the machine, the card name
+at the top left is Sound Blaster Command's picker: a drop-down arrow and a
+checkable menu of every managed card when there are two or more, just the
+name when there's one. The pick is saved in the settings as the card's ALSA
+id and used again next time. The title bar, sidebar, status bar and meters
+all follow it.
 
 ---
 

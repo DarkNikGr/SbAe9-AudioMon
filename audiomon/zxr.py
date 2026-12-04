@@ -9,9 +9,9 @@ to the ZxR's jacks:
 
     playback  0 ZxR ACM  (Speakers, Headphones and Direct Stereo)
               1 raw-ALSA Direct Stereo (not a managed PipeWire sink)
-              4 ZxR Optical Out
+              4 Sound Blaster ZxR DBpro Optical Out
     capture   0 ZxR Mic                      2 ZxR What U Hear
-              3 ZxR Optical In               6 ZxR Rear RCA In
+              3 Sound Blaster ZxR DBpro Optical In  6 Sound Blaster ZxR DBpro Rear RCA In
 
 The driver's single-output mode plays every Output Select mode on PCM 0.
 PCM 1 remains only a raw-ALSA alternative for players that open the hardware

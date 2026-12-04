@@ -483,7 +483,7 @@ Its meters follow its real PCMs rather than the AE-9's:
 | Meter | PCM |
 |---|---|
 | Output | playback 0, `ZxR ACM` — Speakers, Headphones and Direct Stereo |
-| Optical Out | playback 4, `ZxR Optical Out` |
+| Optical Out | playback 4, `Sound Blaster ZxR DBpro Optical Out` |
 | What U Hear | capture 2 |
 | Mic | capture 0 |
 | Optical In | capture 3 |

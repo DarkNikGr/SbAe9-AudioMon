@@ -106,11 +106,11 @@ FIXED_TAPS = (
 # on playback PCM 0, so there is one output meter (PCM 1 is raw-ALSA only).
 ZXR_TAPS = (
     ("monitor", "ZxR Output (monitor)", "sbae9-audiomon.zxr.monitor", False),
-    ("optical_out", "ZxR Optical Out (monitor)", "sbae9-audiomon.zxr.optical_out", False),
+    ("optical_out", "Sound Blaster ZxR DBpro Optical Out (monitor)", "sbae9-audiomon.zxr.optical_out", False),
     ("wuh", "ZxR What U Hear", "sbae9-audiomon.zxr.wuh", True),
     ("mic", "ZxR Mic", "sbae9-audiomon.zxr.mic", True),
-    ("optical", "ZxR Optical In", "sbae9-audiomon.zxr.optical", True),
-    ("line_in", "ZxR Rear RCA In", "sbae9-audiomon.zxr.line_in", True),
+    ("optical", "Sound Blaster ZxR DBpro Optical In", "sbae9-audiomon.zxr.optical", True),
+    ("line_in", "Sound Blaster ZxR DBpro Rear RCA In", "sbae9-audiomon.zxr.line_in", True),
 )
 
 # The card PCM behind each meter, per model. Capability first: on a detected

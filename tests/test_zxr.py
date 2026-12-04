@@ -82,11 +82,11 @@ class Taps(unittest.TestCase):
         self.assertEqual(list(taps), ZXR_TAPS)
         self.assertEqual(taps["monitor"], "ZxR Output (monitor)")
         self.assertNotIn("direct", taps)          # Direct Stereo plays on PCM 0
-        self.assertEqual(taps["optical_out"], "ZxR Optical Out (monitor)")
+        self.assertEqual(taps["optical_out"], "Sound Blaster ZxR DBpro Optical Out (monitor)")
         self.assertEqual(taps["wuh"], "ZxR What U Hear")
         self.assertEqual(taps["mic"], "ZxR Mic")          # no head unit
-        self.assertEqual(taps["optical"], "ZxR Optical In")
-        self.assertEqual(taps["line_in"], "ZxR Rear RCA In")
+        self.assertEqual(taps["optical"], "Sound Blaster ZxR DBpro Optical In")
+        self.assertEqual(taps["line_in"], "Sound Blaster ZxR DBpro Rear RCA In")
 
     def test_missing_pcms_hide_their_meters(self):
         taps = self.taps(support.ZXR_CARD_FEW)
@@ -116,11 +116,11 @@ class PipeWireNodes(unittest.TestCase):
         found = self.found([
             node(1, "Audio/Sink", "alsa_output.pci-x.analog-stereo", 0, "ZxR ACM"),
             node(2, "Audio/Sink", "alsa_output.pci-x.direct-stereo", 1, "ZxR Direct Stereo"),
-            node(3, "Audio/Sink", "alsa_output.pci-x.optical_out", 4, "ZxR Optical Out"),
+            node(3, "Audio/Sink", "alsa_output.pci-x.optical_out", 4, "Sound Blaster ZxR DBpro Optical Out"),
             node(4, "Audio/Source", "alsa_input.pci-x.analog-stereo", 0, "ZxR Mic"),
             node(5, "Audio/Source", "alsa_input.pci-x.what_u_hear", 2, "ZxR What U Hear"),
-            node(6, "Audio/Source", "alsa_input.pci-x.optical_in", 3, "ZxR Optical In"),
-            node(7, "Audio/Source", "alsa_input.pci-x.line_in", 6, "ZxR Rear RCA In"),
+            node(6, "Audio/Source", "alsa_input.pci-x.optical_in", 3, "Sound Blaster ZxR DBpro Optical In"),
+            node(7, "Audio/Source", "alsa_input.pci-x.line_in", 6, "Sound Blaster ZxR DBpro Rear RCA In"),
         ])
         self.assertEqual({k: v.id if v else None for k, v in found.items()},
                          {"monitor": 1, "optical_out": 3, "wuh": 5,

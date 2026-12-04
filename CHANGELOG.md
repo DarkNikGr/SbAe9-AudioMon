@@ -13,7 +13,7 @@ Blaster AE-9. A debugging companion to
   its `SB-ZxR` card driver name, its PCI ids (1102:0012, subsystem 0033) or
   the driver's "Card Model" control. Its meters map to the card's own PCMs:
   playback 0 (`ZxR ACM`; Speakers, Headphones and Direct Stereo) and 4
-  (`ZxR Optical Out`); capture 0 (mic), 2 (What U Hear), 3 (Optical In) and
+  (`Sound Blaster ZxR DBpro Optical Out`); capture 0 (mic), 2 (What U Hear), 3 (Optical In) and
   6 (Line In). A meter whose PCM the driver doesn't offer is hidden, and a
   missing PipeWire node reads "not found" instead of failing.
   **Requires the driver's single-output mode:** Direct Stereo plays on PCM 0

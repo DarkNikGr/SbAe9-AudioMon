@@ -86,7 +86,7 @@ class Taps(unittest.TestCase):
         self.assertEqual(taps["wuh"], "ZxR What U Hear")
         self.assertEqual(taps["mic"], "ZxR Mic")          # no head unit
         self.assertEqual(taps["optical"], "ZxR Optical In")
-        self.assertEqual(taps["line_in"], "ZxR Line In")
+        self.assertEqual(taps["line_in"], "ZxR Rear RCA In")
 
     def test_missing_pcms_hide_their_meters(self):
         taps = self.taps(support.ZXR_CARD_FEW)
@@ -120,7 +120,7 @@ class PipeWireNodes(unittest.TestCase):
             node(4, "Audio/Source", "alsa_input.pci-x.analog-stereo", 0, "ZxR Mic"),
             node(5, "Audio/Source", "alsa_input.pci-x.what_u_hear", 2, "ZxR What U Hear"),
             node(6, "Audio/Source", "alsa_input.pci-x.optical_in", 3, "ZxR Optical In"),
-            node(7, "Audio/Source", "alsa_input.pci-x.line_in", 6, "ZxR Line In"),
+            node(7, "Audio/Source", "alsa_input.pci-x.line_in", 6, "ZxR Rear RCA In"),
         ])
         self.assertEqual({k: v.id if v else None for k, v in found.items()},
                          {"monitor": 1, "optical_out": 3, "wuh": 5,

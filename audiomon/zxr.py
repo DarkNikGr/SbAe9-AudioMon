@@ -11,7 +11,7 @@ to the ZxR's jacks:
               1 raw-ALSA Direct Stereo (not a managed PipeWire sink)
               4 ZxR Optical Out
     capture   0 ZxR Mic                      2 ZxR What U Hear
-              3 ZxR Optical In               6 ZxR Line In
+              3 ZxR Optical In               6 ZxR Rear RCA In
 
 The driver's single-output mode plays every Output Select mode on PCM 0.
 PCM 1 remains only a raw-ALSA alternative for players that open the hardware
@@ -176,7 +176,7 @@ def _input_kind(props):
             return "what_u_hear"
         if dev == 3 or "optical" in name or "optical" in desc or "iec958" in name:
             return "optical_in"
-        if dev == 6 or "line_in" in name or "line in" in desc:
+        if dev == 6 or "line_in" in name or "line in" in name or "rear rca" in desc:
             return "line_in"
         return "mic"
     return _real_input_kind(props)

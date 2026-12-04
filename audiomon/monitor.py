@@ -110,7 +110,7 @@ ZXR_TAPS = (
     ("wuh", "ZxR What U Hear", "sbae9-audiomon.zxr.wuh", True),
     ("mic", "ZxR Mic", "sbae9-audiomon.zxr.mic", True),
     ("optical", "ZxR Optical In", "sbae9-audiomon.zxr.optical", True),
-    ("line_in", "ZxR Line In", "sbae9-audiomon.zxr.line_in", True),
+    ("line_in", "ZxR Rear RCA In", "sbae9-audiomon.zxr.line_in", True),
 )
 
 # The card PCM behind each meter, per model. Capability first: on a detected
@@ -151,7 +151,7 @@ def card_taps(card=None):
 # jack, is on hover.
 SHORT_NAMES = {"monitor": "Output", "optical_out": "Optical Out",
                "wuh": "What U Hear", "mic": "Mic / Aux", "optical": "Optical In",
-               "rear_rca": "Rear RCA In", "line_in": "Line In"}
+               "rear_rca": "Rear RCA In", "line_in": "Rear RCA In"}
 DETAILS = {
     "monitor": "What PipeWire sends to the AE-9: the card's RCA out in speaker mode, or the "
                "head unit's headphone jacks (3.5 mm and 1/4\") in headphone mode.",
@@ -173,7 +173,7 @@ DETAILS = {
     "rear_rca": "The head unit's rear RCA L/R input jacks, recorded alongside the mic "
                 "(hw:AE9,3: alsa_input.pci-….rear_rca on driver 0.11.0+, or alsa_input.ae9_rear_rca "
                 "on 0.10.1 with config/ae9-rear-rca-in.conf).",
-    "line_in": "The ZxR's Line In jack (hw:ZxR,6: alsa_input.pci-….line_in).",
+    "line_in": "The ZxR's Rear RCA In jack (hw:ZxR,6: alsa_input.pci-….line_in).",
 }
 
 # Where an AE-7 differs (driver 0.14+: optical out on PCM 4; no head unit).

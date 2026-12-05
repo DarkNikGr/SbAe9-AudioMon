@@ -3,7 +3,7 @@
 playback stream's format, so the debug log shows what changed just before
 a dropout.
 
-Controls are followed with `amixer -c AE9 events` and read with
+Controls are followed with `amixer -c <card> events` and read with
 `amixer cget`. Nothing here ever writes a control (AudioMon is listen-only).
 """
 
@@ -38,8 +38,41 @@ WATCH = ("Direct Mode Switch", "SBX Switch", "PCM Bit Depth", "Speaker Config",
          "Card Answering")      # driver 0.12.9+: off once the card stops answering
 CARD_ANSWERING = "Card Answering"
 # The ZxR has one Output Select control (Headphones / Speakers / Direct
-# Stereo) instead of the AE-9's Head Unit Output and Direct Mode Switch.
-ZXR_WATCH = WATCH + ("Output Select",)
+# Stereo) instead of the AE-9's Head Unit Output and Direct Mode Switch. Its
+# real controls are a different set: no head unit, PCM Bit Depth, headphone
+# profile, Voice Clarity / mic EQ, virtualization or optical mirror, and it
+# adds Direct Output, the 600 ohm relay and the full-range switches.
+ZXR_WATCH = (
+    "Output Select", "Direct Output", "SBX Switch", "Speaker Config",
+    "ACM 600 Ohm Gain",
+    "Bass Redirect Switch", "Bass Redirect Crossover",
+    "Full-Range Front Speakers", "Full-Range Rear Speakers",
+    "Speaker Level Front L Volume", "Speaker Level Front R Volume",
+    "Speaker Distance Front L", "Speaker Distance Front R",
+    "FX Surround Switch",
+    "Enable InFX Capture Switch",
+    "Noise Reduction Capture Switch", "Acoustic Echo Cancellation Capture Switch",
+    "Mic Smart Volume Capture Switch", "Voice Focus Capture Switch",
+    "Voice Morphing Capture Enum",
+    "Mic Monitor Playback Switch", "Rear RCA In Mute Switch",
+)
+
+
+def watch_for(card=None):
+    """The controls worth following for `card` (the AE-9's by default)."""
+    return ZXR_WATCH if card is not None and card.key == "zxr" else WATCH
+
+
+def health_for(card=None):
+    """Whether the card has the driver's Driver Health counters (the ZxR's
+    control set does not)."""
+    return card is None or card.key in ("ae9", "ae7")
+
+
+def direct_control(card=None):
+    """The control that says whether the DSP is bypassed: the AE-9's Direct
+    Mode Switch or the ZxR's one Output Select."""
+    return "Output Select" if card is not None and card.key == "zxr" else "Direct Mode Switch"
 
 # driver 0.12.11+: one read-only control with 8 counters. Followed with the
 # others but logged on its own (see monitor). Its events cover the warning
@@ -69,8 +102,13 @@ RELOAD_NOTICE = ae9.reload_notice_path()
 RELOAD = "ae9-reload"           # poll() name for "released" / "reopened"
 NOTICE_EVERY = 0.25             # seconds between checks (ae9-reload waits 5 s)
 SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround Switch": "Surround",
-         "Output Select": "Output",
-         "Bass Redirect Switch": "Bass Redirect",
+         "Output Select": "Output", "Direct Output": "Direct output",
+         "ACM 600 Ohm Gain": "600 Ω",
+         "Bass Redirect Switch": "Bass Redirect", "Bass Redirect Crossover": "Bass Redirect crossover",
+         "Full-Range Front Speakers": "Full-range front",
+         "Full-Range Rear Speakers": "Full-range rear",
+         "Enable InFX Capture Switch": "InFX", "Voice Focus Capture Switch": "Voice Focus",
+         "Rear RCA In Mute Switch": "Rear RCA In",
          "Speaker Level Front L Volume": "Front L level", "Speaker Level Front R Volume": "Front R level",
          "Speaker Distance Front L": "Front L distance", "Speaker Distance Front R": "Front R distance",
          "Optical Out Mirror Switch": "Optical mirror",
@@ -221,17 +259,47 @@ def voice_clarity_wanted(ds):
             or ds.get("Voice Morphing Capture Enum", "Neutral") != "Neutral")
 
 
-def headphone_mode(ds):
-    """The DSP's headphone mode (driver 0.12.2): Headphones, Direct Mode off
-    and Headphone Virtualization on. A 5.1 source is folded into L/R there,
-    and SBX Surround virtualizes."""
+def _zxr_state(ds, card=None):
+    """The state belongs to a ZxR: its model says so, or it has the ZxR's
+    Output Select and none of the AE-9's Direct Mode / Head Unit controls."""
+    return ((card is not None and card.key == "zxr")
+            or ("Output Select" in ds and "Direct Mode Switch" not in ds))
+
+
+def in_dsp_mode(ds, card=None):
+    """Whether the DSP (SBX, EQ, speaker setup) is in the path. The AE-9 says
+    so with Direct Mode Switch off; the ZxR's one Output Select is Headphones
+    or Speakers (DSP) or Direct Stereo (bypass)."""
+    if _zxr_state(ds, card):
+        return ds.get("Output Select") not in (None, "Direct Stereo")
+    return ds.get("Direct Mode Switch") == "off"
+
+
+def headphone_mode(ds, card=None):
+    """The DSP's headphone mode. On the AE-9 (driver 0.12.2) that is
+    Headphones, Direct Mode off and Headphone Virtualization on; a 5.1 source
+    is folded into L/R there, and SBX Surround virtualizes. The ZxR says it
+    with Output Select = Headphones, and has no separate virtualization
+    control."""
+    if _zxr_state(ds, card):
+        return ds.get("Output Select") == "Headphones"
     return (ds.get("Head Unit Output") == "Headphones" and ds.get("Direct Mode Switch") == "off"
             and ds.get("Headphone Virtualization Switch") == "on")
 
 
-def output_jack(ds):
+def output_jack(ds, card=None):
     """Where the main output plays, as text, or None if unknown."""
-    hu = ds.get("Head Unit Output") or ds.get("Output Select")   # the ZxR's one control
+    if _zxr_state(ds, card):
+        sel = ds.get("Output Select")
+        if sel == "Direct Stereo":
+            out = ds.get("Direct Output")
+            if out == "Headphones":
+                return "headphones (Direct)"
+            if out == "Speakers":
+                return "RCA out (Direct)"
+            return "Direct Stereo"
+        return {"Headphones": "headphones", "Speakers": "RCA out"}.get(sel, sel)
+    hu = ds.get("Head Unit Output") or ds.get("Output Select")   # the AE-9's control
     if hu == "Headphones":
         if ds.get("Line Out Virtualization Switch") == "on" and ds.get("Direct Mode Switch") == "off":
             return "RCA out (headphone mix)"
@@ -239,6 +307,17 @@ def output_jack(ds):
     if hu == "Speakers":
         return "RCA out"
     return hu
+
+
+# The ZxR's Speaker Config values that have an LFE channel (no 7.1 on it).
+SPEAKER_CONFIGS_WITH_LFE = ("2.1", "4.1", "5.1")
+
+
+def bass_redirect_no_lows(ds):
+    """Bass Redirect sends the lows to the sub, so ONE-SIDED judges the
+    speakers above the crossover instead (both cards' values)."""
+    return (ds.get("Bass Redirect Switch") == "on"
+            and ds.get("Speaker Config") in SPEAKER_CONFIGS_WITH_LFE)
 
 
 def capture_bits():
@@ -304,9 +383,10 @@ class ControlWatcher:
     It also lets go while ae9-reload runs (driver 0.12.13+ writes a notice
     file for that), and opens the card again once the reload is over."""
 
-    def __init__(self, card=None, watch=WATCH):
+    def __init__(self, card=None, watch=WATCH, health=True):
         self._card = card           # None: the detected card, looked up each time
-        self.watch = set(watch) | {HEALTH}
+        self.health = health        # whether the card has the Driver Health control
+        self.watch = set(watch) | ({HEALTH} if health else set())
         self.error = None
         self._health = None         # (numid, last value) once the control is seen
         self.released = False       # let go of the card: it stopped answering, or a reload
@@ -345,7 +425,7 @@ class ControlWatcher:
         while not self._stopping:
             time.sleep(HEALTH_POLL)
             h, proc = self._health, self._proc
-            if not h or self.released or not proc or proc.poll() is not None:
+            if not self.health or not h or self.released or not proc or proc.poll() is not None:
                 continue
             value = self._cget(h[0])
             if value is not None and value != h[1] and not self.released:

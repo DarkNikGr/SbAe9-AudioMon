@@ -18,19 +18,20 @@ from .window import MainWindow
 
 
 def main():
-    ap = argparse.ArgumentParser(prog=APP_ID, description="PipeWire VU meters, with an AE-9 debug mode.")
+    ap = argparse.ArgumentParser(prog=APP_ID, description="PipeWire VU meters, with a card debug mode.")
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--ae9", action="store_true", help="AE-9 auto-wire mode (default)")
+    mode.add_argument("--ae9", action="store_true", help="auto-wire the detected card (default)")
     mode.add_argument("--manual", action="store_true", help="two meters you wire by hand")
     idle = ap.add_mutually_exclusive_group()
     idle.add_argument("--keep-awake", action="store_true",
-                      help="AE-9 mode: keep everything wired (the card never suspends; a player "
-                           "that opens hw:AE9,0 directly, e.g. mpd for native DSD, can't)")
+                      help="auto mode: keep everything wired (the card never suspends; a player "
+                           "that opens the card's PCM 0 directly, e.g. mpd for native DSD on an "
+                           "AE-9, can't)")
     idle.add_argument("--let-idle", action="store_true",
-                      help="AE-9 mode: never keep the card awake (default)")
+                      help="auto mode: never keep the card awake (default)")
     ap.add_argument("--always-capture", action=argparse.BooleanOptionalAction, default=None,
-                    help="AE-9 mode: keep What U Hear/Mic/Optical wired while the card idles")
+                    help="auto mode: keep What U Hear/Mic/Optical wired while the card idles")
     ap.add_argument("-c", "--channels", type=int, choices=CHANNEL_CHOICES,
                     help="manual mode: channel count for both meters")
     ap.add_argument("--frame", action=argparse.BooleanOptionalAction, default=None,

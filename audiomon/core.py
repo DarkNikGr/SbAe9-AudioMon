@@ -39,9 +39,9 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "sbae9-audiomon", "config.json")
 STATE_DIR = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
 LOG_PATH = os.path.join(STATE_DIR, "sbae9-audiomon", "ae9-debug.log")
 DEFAULT_CONFIG = {
-    "mode": "ae9",        # "ae9" or "manual"
-    "let_idle": True,     # AE-9 mode: don't keep the card awake
-    "always_capture": False,  # AE-9 mode + let_idle: keep What U Hear/Mic/Optical wired anyway
+    "mode": "ae9",        # "ae9" (auto-wire) or "manual"
+    "let_idle": True,     # auto mode: don't keep the card awake
+    "always_capture": False,  # auto mode + let_idle: keep What U Hear/Mic/Optical wired anyway
     "frameless": True,    # draw our own title bar, like Sound Blaster Command
     "glass": False,       # see-through, frosted backgrounds (SBC's Glass)
     "glass_opacity": 70,  # percent, 30-95

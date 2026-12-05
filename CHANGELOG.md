@@ -29,8 +29,21 @@ Blaster AE-9. A debugging companion to
 
 ### Changed
 
-- The AE-9's ONE-SIDED and GATED fault checks stay off on a ZxR: they depend
-  on the AE-9's DSP controls. SILENT runs on every card.
+- On a ZxR, ONE-SIDED uses the card's one `Output Select` instead of the
+  AE-9's `Direct Mode Switch`, so changing Headphones / Speakers / Direct
+  Stereo settles the stream and the SBX/headphone rules apply. GATED stays
+  off (it is the AE-9 driver's 0.10.x fault); SILENT runs on every card.
+- The ZxR follows only its real controls: `Output Select`, `Direct Output`,
+  `ACM 600 Ohm Gain`, `Full-Range Front/Rear Speakers`, the speaker setup and
+  its own mic effects. It no longer inherits the AE-9's Mic EQ, PCM Bit Depth,
+  headphone profile, virtualization, optical mirror or head-unit watches.
+- ZxR feature data matches SBC: stereo AC-3/DTS on PCM 5 (`encoder`,
+  `encoder_pcm=5`, `encoder_51=False`), and the 600 Ω names are Normal
+  (32/300 Ω) / High (600 Ω). Its PCMs are explicit: mic 0, What U Hear 2,
+  DBpro optical in 3, optical out 4, passthrough 5, rear RCA 6.
+- Settings, meter cards and tooltips name the selected card (ZxR "Mic",
+  "DBpro Optical In", "DBpro Rear RCA In") instead of the AE-9's head unit
+  and DSD wording. The ZxR also has no Driver Health line.
 
 ## 0.5.1 (2026-12-04)
 

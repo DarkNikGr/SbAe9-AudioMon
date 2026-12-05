@@ -32,6 +32,19 @@ from sbae9kit import ae9, boards
 ZXR_DRIVER = "SB-ZxR"        # card->driver; the PCI driver module keeps the AE name
 ZXR_ID = "ZxR"               # the ALSA card id (mixed case)
 
+# The ZxR's ALSA PCM numbers. The DBpro is three devices of its own, not the
+# AE-9's PCM 1/3: optical in is 3, optical out 4 (passthrough 5), rear RCA 6.
+ZXR_PCMS = {
+    "playback": 0,           # Speakers, Headphones and Direct Stereo
+    "direct_raw": 1,         # raw-ALSA alternative, not a managed sink
+    "mic": 0,                # capture side of PCM 0
+    "what_u_hear": 2,
+    "optical_in": 3,
+    "optical_out": 4,
+    "optical_passthrough": 5,
+    "line_in": 6,            # DBpro rear RCA
+}
+
 # Wording and capabilities the controls and PCMs can't say. Controls that
 # exist decide themselves: card.has() still hides anything missing.
 _FEATURES = {
@@ -39,16 +52,18 @@ _FEATURES = {
     "optical_in": True,          # capture PCM 3
     "direct_51": False,          # Direct Stereo is stereo only
     "dsd": False,                # no native DSD
-    "hp_gain": "software",       # ACM 600 Ohm Gain (a boolean)
-    "hp_gain_names": ("Low (0 dB)", "600 Ohm"),
+    "hp_gain": "software",       # ACM 600 Ohm Gain (a relay, not a gain stage)
+    "hp_gain_names": ("Normal (32/300 Ω)", "High (600 Ω)"),
     "dsp_51_analog": True,       # 5.1 analog on PCM 0
     "optical_out": True,         # always PCM 4, no switch
     "optical_out_max": 96000,    # the ZxR optical output tops out at 96 kHz
     "dac_filters": 0,
     "lighting": False,
-    "encoder": False,            # no AC-3 / DTS encoder
+    # AC-3 / DTS are encoded on the PC to PCM 5 (stereo only: What U Hear is
+    # 48 kHz stereo), the same flag SBC carries.
+    "encoder": True, "encoder_pcm": 5, "encoder_51": False,
     "aux_in": False,
-    "line_in": True,             # capture PCM 6
+    "line_in": True,             # capture PCM 6 (DBpro rear RCA)
     "input_select": False,
     "front_mic": False,
     "speaker_setup": True,       # levels, distances, bass redirect, full-range

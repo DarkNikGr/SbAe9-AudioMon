@@ -6,15 +6,16 @@ The card is registered at run time (audiomon/zxr.py), so the vendored kit
 stays byte-for-byte unchanged. Its fake card lives in tests/support.py."""
 
 import json
+import time
 import unittest
 
 import support  # noqa: E402
 
 support.setup()
 
-from sbae9kit import ae9, testing  # noqa: E402
-from audiomon import core, driverstate, monitor, pipewire  # noqa: E402
-from test_ae9_monitor import MonitorTest, process  # noqa: E402
+from sbae9kit import ae9, boards, testing  # noqa: E402
+from audiomon import core, driverstate, monitor, pipewire, zxr  # noqa: E402
+from test_ae9_monitor import MonitorTest, process, wait_until  # noqa: E402
 
 ZXR_TAPS = ["monitor", "optical_out", "wuh", "mic", "optical", "line_in"]
 
@@ -67,6 +68,88 @@ class Detection(unittest.TestCase):
             self.assertEqual(core.card().short, "ZxR")
 
 
+class Model(unittest.TestCase):
+    """The ZxR's own PCM numbers and feature map, not the AE-9's."""
+
+    def setUp(self):
+        support.sound_tree(support.ZXR_CARD)
+        core.select_card("zxr")
+
+    def tearDown(self):
+        core.select_card("")
+        support.reset()
+
+    def test_pcm_numbers_are_the_zxrs(self):
+        self.assertEqual(zxr.ZXR_PCMS, {
+            "playback": 0, "direct_raw": 1, "mic": 0, "what_u_hear": 2,
+            "optical_in": 3, "optical_out": 4, "optical_passthrough": 5, "line_in": 6})
+        self.assertEqual(monitor.TAP_PCMS["zxr"], {
+            "optical_out": "4p", "mic": "0c", "optical": "3c", "line_in": "6c"})
+
+    def test_features_match_the_card(self):
+        f = core.card().features
+        self.assertTrue(f["encoder"])                 # stereo AC-3/DTS on PCM 5
+        self.assertEqual((f["encoder_pcm"], f["encoder_51"]), (5, False))
+        self.assertTrue(f["optical_out"])
+        self.assertEqual(f["optical_out_max"], 96000)
+        self.assertEqual(f["whu_rates"], (48000,))    # What U Hear is 48 kHz only
+        self.assertEqual(f["line_in"], True)
+        self.assertEqual(f["aux_in"], False)
+        self.assertNotIn(384000, f["direct_rates"])
+        self.assertNotIn(176400, f["direct_rates"])
+        self.assertNotIn(384000, f["dsp_rates"])
+        self.assertNotIn(176400, f["dsp_rates"])
+        self.assertEqual(f["hp_gain_names"], ("Normal (32/300 Ω)", "High (600 Ω)"))
+
+    def test_the_zxr_has_no_ae9_only_controls(self):
+        watch = set(driverstate.ZXR_WATCH)
+        for name in ("Direct Mode Switch", "PCM Bit Depth", "Headphone Profile",
+                     "Head Unit Output", "Voice Clarity Capture Switch",
+                     "Mic EQ Capture Enum", "Headphone Virtualization Switch",
+                     "Line Out Virtualization Switch", "Optical Out Mirror Switch",
+                     "Mic Monitor Used Since Power-up"):
+            self.assertNotIn(name, watch, name)
+        for name in ("Output Select", "Direct Output", "ACM 600 Ohm Gain",
+                     "Full-Range Front Speakers", "Full-Range Rear Speakers",
+                     "Rear RCA In Mute Switch"):
+            self.assertIn(name, watch, name)
+        self.assertEqual(set(driverstate.watch_for(zxr.ZXR)), watch)
+        self.assertEqual(set(driverstate.watch_for(boards.MODELS["ae9"])),
+                         set(driverstate.WATCH))            # the AE-9 path is unchanged
+        self.assertFalse(driverstate.health_for(zxr.ZXR))
+        self.assertTrue(driverstate.health_for(boards.MODELS["ae9"]))
+
+    def test_zxr_rules_use_output_select(self):
+        ds = {"Output Select": "Speakers", "Direct Output": "Speakers",
+              "SBX Switch": "on", "Speaker Config": "5.1", "Bass Redirect Switch": "on",
+              "ACM 600 Ohm Gain": "off"}
+        self.assertTrue(driverstate.in_dsp_mode(ds, zxr.ZXR))
+        self.assertFalse(driverstate.headphone_mode(ds, zxr.ZXR))
+        self.assertEqual(driverstate.output_jack(ds, zxr.ZXR), "RCA out")
+        self.assertTrue(driverstate.bass_redirect_no_lows(ds))
+        self.assertTrue(driverstate.in_dsp_mode(
+            dict(ds, **{"Output Select": "Headphones"}), zxr.ZXR))
+        self.assertTrue(driverstate.headphone_mode(
+            dict(ds, **{"Output Select": "Headphones"}), zxr.ZXR))
+        self.assertEqual(driverstate.output_jack(
+            dict(ds, **{"Output Select": "Headphones"}), zxr.ZXR), "headphones")
+        direct = dict(ds, **{"Output Select": "Direct Stereo", "Direct Output": "Headphones"})
+        self.assertFalse(driverstate.in_dsp_mode(direct, zxr.ZXR))
+        self.assertEqual(driverstate.output_jack(direct, zxr.ZXR), "headphones (Direct)")
+        direct["Direct Output"] = "Speakers"
+        self.assertEqual(driverstate.output_jack(direct, zxr.ZXR), "RCA out (Direct)")
+
+    def test_the_ae9_rules_are_unchanged(self):
+        ae9_model = boards.MODELS["ae9"]
+        ds = {"Head Unit Output": "Headphones", "Direct Mode Switch": "off",
+              "Headphone Virtualization Switch": "on"}
+        self.assertTrue(driverstate.in_dsp_mode(ds, ae9_model))
+        self.assertTrue(driverstate.headphone_mode(ds, ae9_model))
+        self.assertEqual(driverstate.output_jack(ds, ae9_model), "headphones")
+        self.assertFalse(driverstate.in_dsp_mode(
+            dict(ds, **{"Direct Mode Switch": "on"}), ae9_model))
+
+
 class Taps(unittest.TestCase):
     def tearDown(self):
         core.select_card("")
@@ -87,6 +170,12 @@ class Taps(unittest.TestCase):
         self.assertEqual(taps["mic"], "ZxR Mic")          # no head unit
         self.assertEqual(taps["optical"], "Sound Blaster ZxR DBpro Optical In")
         self.assertEqual(taps["line_in"], "Sound Blaster ZxR DBpro Rear RCA In")
+        for key in ("optical", "wuh", "line_in"):
+            self.assertNotIn("AE-9", monitor.details(key, core.card()), key)
+        self.assertIn("hw:ZxR,3", monitor.details("optical", core.card()))
+        self.assertIn("48 kHz", monitor.details("optical", core.card()))
+        self.assertIn("hw:ZxR,6", monitor.details("line_in", core.card()))
+        self.assertIn("DBpro", monitor.details("line_in", core.card()))
 
     def test_missing_pcms_hide_their_meters(self):
         taps = self.taps(support.ZXR_CARD_FEW)
@@ -166,6 +255,57 @@ class PipeWireNodes(unittest.TestCase):
                  "alsa.card_name": "Sound Blaster AE-9"}
         self.assertFalse(ae9.is_our_card(props, self.card))
         self.assertEqual(ae9.input_kind(props), "optical_in")
+
+
+class OnZxR(MonitorTest):
+    """The ZxR window: only its controls, names and rules; no AE-9 text."""
+
+    cards = (support.ZXR_CARD,)
+
+    def tearDown(self):
+        super().tearDown()
+        core.select_card("")
+        support.reset()
+
+    def test_meter_names_are_the_zxrs(self):
+        self.assertEqual(self.view.fixed["mic"].title_lbl.text(), "Mic")
+        self.assertEqual(self.view.fixed["optical"].title_lbl.text(), "Optical In")
+        self.assertEqual(self.view.fixed["line_in"].title_lbl.text(), "Rear RCA In")
+
+    def test_health_and_fault_flags_follow_the_card(self):
+        self.assertFalse(self.view.health_ok)
+        self.assertFalse(self.view.health_lbl.isVisibleTo(self.win))
+        self.assertTrue(self.view.faults)       # ONE-SIDED uses Output Select now
+        self.assertFalse(self.view.gated_faults)   # the AE-9 0.10.x fault
+
+    def test_settings_name_the_card_not_the_ae9(self):
+        texts = [self.win.settings.auto_cb.text(), self.win.settings.idle_cb.text(),
+                 self.win.settings.auto_hint.text(), self.win.settings.idle_hint.text(),
+                 self.win.settings.capture_hint.text(), self.win.q_auto.toolTip(),
+                 self.win.q_idle.toolTip(), self.win.q_capture.toolTip()]
+        for text in texts:
+            self.assertNotIn("AE-9", text)
+            self.assertNotIn("hw:AE9", text)
+        self.assertIn("ZxR", self.win.settings.auto_hint.text())
+        self.assertIn("What U Hear, Mic, Optical In, Rear RCA In",
+                      self.win.settings.auto_hint.text())
+        # the AE-9's native-DSD hint is not a ZxR feature
+        self.assertNotIn("DSD", self.win.q_idle.toolTip())
+
+    def test_output_select_is_logged_and_settles(self):
+        support.CONTROLS.set("Output Select", "Headphones")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Output Select") == "Headphones"))
+        support.CONTROLS.set("Output Select", "Direct Stereo")
+        self.assertTrue(wait_until(
+            lambda: "Driver: Output Headphones → Direct Stereo" in self.log_text()))
+        self.assertTrue(self.view._settling(time.monotonic(), "both"))
+
+    def test_output_note_names_the_jack_and_600_ohm(self):
+        self.view.driver_state.update({"Output Select": "Headphones", "ACM 600 Ohm Gain": "on"})
+        self.assertEqual(self.view._format_notes("monitor"), ["→ headphones", "600 Ω"])
+        self.view.driver_state.update({"Output Select": "Direct Stereo", "Direct Output": "Speakers"})
+        self.assertEqual(self.view._format_notes("monitor"), ["→ RCA out (Direct)"])
 
 
 class Selector(MonitorTest):

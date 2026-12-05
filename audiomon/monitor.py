@@ -122,8 +122,8 @@ TAP_PCMS = {
             "optical": "1c", "rear_rca": "3c"},
     "ae7": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
             "optical": "1c", "rear_rca": "3c"},
-    "zxr": {"optical_out": f"{ae9.OPTICAL_OUT[1]}p", "mic": "0c",
-            "optical": "3c", "line_in": "6c"},
+    "zxr": {"optical_out": "4p", "mic": "0c",   # DBpro out 4, mic 0
+            "optical": "3c", "line_in": "6c"},  # DBpro optical in 3, RCA in 6
 }
 
 _TAPS = {"zxr": ZXR_TAPS}
@@ -152,6 +152,16 @@ def card_taps(card=None):
 SHORT_NAMES = {"monitor": "Output", "optical_out": "Optical Out",
                "wuh": "What U Hear", "mic": "Mic / Aux", "optical": "Optical In",
                "rear_rca": "Rear RCA In", "line_in": "Rear RCA In"}
+
+
+def short_name(key, card=None):
+    """The meter card's short name for `card`. The ZxR (and the AE-7) has no
+    head unit, so its mic is just "Mic", not "Mic / Aux"."""
+    if key == "mic" and card is not None and not card.has("head_unit"):
+        return "Mic"
+    return SHORT_NAMES[key]
+
+
 DETAILS = {
     "monitor": "What PipeWire sends to the AE-9: the card's RCA out in speaker mode, or the "
                "head unit's headphone jacks (3.5 mm and 1/4\") in headphone mode.",
@@ -208,11 +218,12 @@ DETAILS_ZXR = {
                    "alsa_output.pci-….optical_out). Stereo only, up to 96 kHz, and "
                    "independent of the main output.",
     "wuh": "What the ZxR actually plays, after its DSP (the card's What U Hear "
-           "loopback, hw:ZxR,2).",
+           "loopback, hw:ZxR,2). It is 48 kHz stereo.",
     "mic": "The ZxR's microphone input (hw:ZxR,0: alsa_input.pci-….analog-stereo).",
-    "optical": "The ZxR's optical in jack (hw:ZxR,3: alsa_input.pci-….optical_in). "
-               "With no light on the jack it reads silence.",
-    "line_in": DETAILS["line_in"],
+    "optical": "The ZxR DBpro's optical in jack (hw:ZxR,3: alsa_input.pci-….optical_in). "
+               "It is 48 kHz. With no light on the jack it reads silence.",
+    "line_in": "The ZxR DBpro's Rear RCA In jack (hw:ZxR,6: "
+               "alsa_input.pci-….line_in). It is 48 kHz.",
 }
 
 
@@ -361,11 +372,14 @@ class AE9View(QWidget):
         self.card = core.card()
         self.short = core.card_short()
         self.taps = card_taps(self.card)
-        # ONE-SIDED and GATED watch AE-9 driver faults; the ZxR's controls and
-        # DSP are different, so they stay off there (SILENT still runs).
-        self.faults = self.card is None or self.card.key in ("ae9", "ae7")
-        watch = driverstate.ZXR_WATCH if self.card and self.card.key == "zxr" else driverstate.WATCH
-        self.controls = driverstate.ControlWatcher(watch=watch)
+        # ONE-SIDED works on every card (on the ZxR it uses Output Select);
+        # GATED is the AE-9 driver's 0.10.x fault, so it stays off there.
+        self.faults = self.card is None or self.card.key in ("ae9", "ae7", "zxr")
+        self.gated_faults = self.card is None or self.card.key in ("ae9", "ae7")
+        self.health_ok = driverstate.health_for(self.card)
+        self.first_expected = len(driverstate.watch_for(self.card))
+        self.controls = driverstate.ControlWatcher(watch=driverstate.watch_for(self.card),
+                                                   health=self.health_ok)
         self.driver_state = {}      # watched control -> value
         self.last_change = None     # (text, time) of the latest driver change
         self.first_state = {}       # first values, logged together as one line
@@ -389,7 +403,7 @@ class AE9View(QWidget):
         self.match_card = self.card if len(core.cards()) > 1 else None
         for key, title, node_name, _gated in self.taps:
             passive = self.let_idle and key in ("monitor", "optical_out")
-            p = MeterPanel(SHORT_NAMES[key], node_name, 2, passive=passive,
+            p = MeterPanel(short_name(key, self.card), node_name, 2, passive=passive,
                            node_label=title, keep=onesided.KEEP if key in ("monitor", "wuh") else 0,
                            tooltip=f"{title}\n{details(key, self.card)}\nmeter node: {node_name}")
             p.note = "searching…"
@@ -434,6 +448,7 @@ class AE9View(QWidget):
         events_row.addWidget(self.health_lbl, 1)
         layout.addLayout(events_row)
         self.health = None          # the Driver Health counters, once seen
+        self.health_lbl.setVisible(self.health_ok)
         self._show_health()
         self.logview = log_view(80)
         self.logview.setMaximumHeight(120)
@@ -489,24 +504,25 @@ class AE9View(QWidget):
         if self.faults:
             # GATED: like ONE-SIDED below, but not held after a driver change (the
             # fault starts right after a speakers <-> headphones switch)
-            if pw_held:
-                gate_held = "PipeWire restarted"
-            elif both_why:
-                gate_held = both_why
-            elif self.sink_state != "running":
-                gate_held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
-            elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
-                gate_held = "What U Hear unwired/absent"
-            elif self.silence.active:
-                gate_held = "SILENT"
-            else:
-                gate_held = ""
-            self.gated.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
-                              not gate_held, gate_held)
+            if self.gated_faults:
+                if pw_held:
+                    gate_held = "PipeWire restarted"
+                elif both_why:
+                    gate_held = both_why
+                elif self.sink_state != "running":
+                    gate_held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
+                elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
+                    gate_held = "What U Hear unwired/absent"
+                elif self.silence.active:
+                    gate_held = "SILENT"
+                else:
+                    gate_held = ""
+                self.gated.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
+                                  not gate_held, gate_held)
 
             # ONE-SIDED: only while What U Hear is wired, settled and not SILENT
             ds = self.driver_state
-            dsp = ds.get("Direct Mode Switch") == "off"
+            dsp = driverstate.in_dsp_mode(ds, self.card)
             stream_ch = driverstate.channels(self.stream_format)
             if pw_held:
                 held = "PipeWire restarted"
@@ -528,7 +544,7 @@ class AE9View(QWidget):
                 held = ""
             num = driverstate.number
             setup = {}
-            if dsp and driverstate.headphone_mode(ds):
+            if dsp and driverstate.headphone_mode(ds, self.card):
                 # headphone mode folds 5.1 into L/R and virtualizes with SBX Surround:
                 # the looser SBX rules; the speaker setup doesn't apply
                 setup["sbx"] = True
@@ -540,8 +556,7 @@ class AE9View(QWidget):
                 dist = num(ds.get("Speaker Distance Front L")), num(ds.get("Speaker Distance Front R"))
                 if None not in dist:
                     setup["side_delay"] = onesided.delay_frames(*dist)
-                setup["no_lows"] = (ds.get("Bass Redirect Switch") == "on"
-                                    and ds.get("Speaker Config") in ("2.1", "4.1", "5.1"))
+                setup["no_lows"] = driverstate.bass_redirect_no_lows(ds)
             self.onesided.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
                                  not held, held, **setup)
 
@@ -564,8 +579,12 @@ class AE9View(QWidget):
         """What the driver does to a tap right now, for its format line."""
         ds = self.driver_state
         if key == "monitor":
-            jack = driverstate.output_jack(ds)
-            return [f"→ {jack}"] if jack else []
+            jack = driverstate.output_jack(ds, self.card)
+            notes = [f"→ {jack}"] if jack else []
+            if (self.card is not None and self.card.key == "zxr" and jack
+                    and jack.startswith("headphones") and ds.get("ACM 600 Ohm Gain") == "on"):
+                notes.append("600 Ω")
+            return notes
         if key == "mic":
             notes = []
             # the voice processor goes in at a recording's start (48 kHz only) and out at its stop
@@ -615,11 +634,11 @@ class AE9View(QWidget):
                 self.last_change = (text, now)
                 self.log(f"Driver: {text}")
                 self._settle_for(now, "onesided", f"settling after {text}")
-                if name == "Direct Mode Switch":    # the driver restarts the running stream
-                    self._settle_for(now, "both", f"Direct Mode switched {value}")
+                if name == driverstate.direct_control(self.card):    # the driver restarts the running stream
+                    self._settle_for(now, "both", f"{driverstate.short(name)} switched {value}")
             if name == driverstate.CARD_ANSWERING:
                 self._card_answering(value == "on", old is None)
-        if self.first_state and (len(self.first_state) >= len(driverstate.WATCH)
+        if self.first_state and (len(self.first_state) >= self.first_expected
                                  or now - self.first_since > 1.0):
             self.log("Driver state: " + ", ".join(f"{driverstate.short(n)} {v}"
                                                   for n, v in self.first_state.items()))
@@ -642,7 +661,7 @@ class AE9View(QWidget):
     def _health_changed(self, vals):
         """Log the Driver Health counters (driver 0.12.11+) at the start, then
         each problem counter that rises and the free slots running low."""
-        if vals is None:
+        if vals is None or not self.health_ok:
             return
         old, self.health = self.health, vals
         if old is None:
@@ -660,6 +679,10 @@ class AE9View(QWidget):
         self._show_health()
 
     def _show_health(self):
+        if not self.health_ok:
+            self.health_lbl.setText("")
+            self.health_lbl.hide()
+            return
         text, problem = driverstate.health_text(self.health)
         self.health_lbl.setText(text)
         self.health_lbl.setObjectName("healthProblem" if problem else "hint")
@@ -751,7 +774,7 @@ class AE9View(QWidget):
                          + (f" (error: {sink.error})" if sink.error else ""))
             if state == "running":
                 self._settle_for(now, "onesided", "stream starting")
-                if self.driver_state.get("Direct Mode Switch") == "off":
+                if driverstate.in_dsp_mode(self.driver_state, self.card):
                     # the driver starts a new stream direct, then moves it into the DSP
                     self._settle_for(now, "both", "stream moving into the DSP")
             self.sink_state = state

@@ -37,7 +37,7 @@ class Page(QWidget):
 
 
 class MonitorPage(Page):
-    """AE-9 meters, app streams and recent events. Hosts the AE9View."""
+    """Card meters, app streams and recent events. Hosts the AE9View."""
 
     def __init__(self, win):
         super().__init__("Monitor")
@@ -47,7 +47,7 @@ class MonitorPage(Page):
         self.off_banner.setObjectName("banner")
         bl = QHBoxLayout(self.off_banner)
         bl.setContentsMargins(14, 10, 14, 10)
-        bl.addWidget(label("Auto-wire AE-9 is off, so nothing is being monitored. "
+        bl.addWidget(label("Auto-wire is off, so nothing is being monitored. "
                            "Turn it on in Settings, or use Manual Meters.", wrap=True), 1)
         self.body.addWidget(self.off_banner)
         self.holder = QVBoxLayout()
@@ -98,7 +98,7 @@ class ManualPage(Page):
         self.view = None
         self.body.addWidget(label(
             "Two meters with unlinked input ports (sbae9-audiomon.in and .out). Wire anything into them with Helvum, "
-            "qpwgraph or pw-link. They run alongside the AE-9 monitor.", "hint", wrap=True))
+            "qpwgraph or pw-link. They run alongside the card monitor.", "hint", wrap=True))
         self.holder = QVBoxLayout()
         self.body.addLayout(self.holder, 1)
 
@@ -131,36 +131,23 @@ class SettingsPage(Page):
             h = label(hint, "hint", wrap=True)
             h.setContentsMargins(30, 0, 0, 6)
             self.body.addWidget(h)
-            return cb
+            return cb, h
 
         self.body.addWidget(label("Monitoring", "sectionTitle"))
-        self.auto_cb = check(
-            "Auto-wire AE-9",
-            "Meter the AE-9's output, the optical output, What U Hear, Mic / Aux, Optical In, Rear RCA In and "
-            "every app stream playing to the AE-9. Listen-only: never changes defaults, moves "
-            "streams or changes mixer controls (it only reads a few, for the log).",
-            cfg["mode"] == "ae9", win.set_auto)
-        self.idle_cb = check(
-            "Let the AE-9 idle",
-            "Meters never keep the card awake. The output, optical output and app meters are passive, and "
-            "What U Hear / Mic / Aux / Optical In / Rear RCA In are only wired while the AE-9 sink is running. "
-            "Off: everything stays wired and the AE-9 never suspends. Keep it on if a player opens "
-            "hw:AE9,0 directly (native DSD, bit-perfect mpd): with it off PipeWire holds that device "
-            "and the player can't open it.",
-            cfg["let_idle"], win.set_let_idle)
-        self.capture_cb = check(
-            "Always capture inputs",
-            "Comparison mode: keep What U Hear / Mic / Aux / Optical In / Rear RCA In wired while the card idles "
-            "(their capture converters and DMA stay running). The sink can still suspend.",
-            cfg["always_capture"], win.set_always_capture)
+        self.auto_cb, self.auto_hint = check(
+            "Auto-wire", "", cfg["mode"] == "ae9", win.set_auto)
+        self.idle_cb, self.idle_hint = check(
+            "Let the card idle", "", cfg["let_idle"], win.set_let_idle)
+        self.capture_cb, self.capture_hint = check(
+            "Always capture inputs", "", cfg["always_capture"], win.set_always_capture)
 
         self.body.addSpacing(6)
         self.body.addWidget(label("Window", "sectionTitle"))
-        self.frame_cb = check(
+        self.frame_cb, _ = check(
             "Use the desktop's title bar",
             "Off: the app draws its own title bar, like Sound Blaster Command.",
             not cfg["frameless"], lambda on: win.set_frameless(not on))
-        self.glass_cb = check(
+        self.glass_cb, _ = check(
             "Glass",
             "See-through backgrounds, like Sound Blaster Command's Glass; text, meters and "
             "controls stay solid. On KDE, what's behind is frosted (the app runs through "
@@ -244,17 +231,46 @@ class SettingsPage(Page):
         if not self.opacity.isSliderDown():   # keyboard / wheel: apply now
             self.win.set_glass_opacity(v)
 
+    @staticmethod
+    def _inputs(card):
+        """The capture meters' short names for `card` ("What U Hear, Mic, ...")."""
+        return ", ".join(monitor.short_name(key, card)
+                         for key, _, _, _ in monitor.card_taps(card)
+                         if key not in ("monitor", "optical_out"))
+
     def sync(self):
         self.opacity.setEnabled(self.win.cfg["glass"])
         on = self.win.cfg["mode"] == "ae9"
-        short = core.card_short()
+        card = core.card()
+        short, cid = core.card_short(), core.card_id()
+        inputs = self._inputs(card)
+        dsd = (" Keep it on if a player opens hw:%s,0 directly (native DSD, bit-perfect mpd): "
+               "with it off PipeWire holds that device and the player can't open it." % cid
+               if card is not None and card.has("dsd") else "")
         self.auto_cb.setText(f"Auto-wire {short}")
         self.idle_cb.setText(f"Let the {short} idle")
         self.capture_cb.setText("Always capture inputs")
+        self.auto_hint.setText(
+            f"Meter the {short}'s output, the optical output, {inputs} and every app stream playing "
+            f"to the {short}. Listen-only: never changes defaults, moves streams or changes mixer "
+            "controls (it only reads a few, for the log).")
+        self.idle_hint.setText(
+            f"Meters never keep the {short} awake. The output, optical output and app meters are passive, "
+            f"and {inputs} are only wired while the {short} sink is running. Off: everything stays wired "
+            f"and the {short} never suspends." + dsd)
+        self.capture_hint.setText(
+            f"Comparison mode: keep {inputs} wired while the card idles (their capture converters and "
+            "DMA stay running). The sink can still suspend.")
         self.idle_cb.setEnabled(on)
         self.capture_cb.setEnabled(on and self.win.cfg["let_idle"])
 
     def showEvent(self, e):
+        card = core.card()
+        gated_line = (
+            f"GATED: What U Hear plays in {gated.PERIOD // 2}-frame bursts with gaps between (the AE-9 "
+            f"driver 0.10.x half-speed fault) for over {gated.GATED_AFTER} s; the last "
+            f"{gated.SAVE_SECONDS:.0f} s are saved as a WAV<br>"
+            if card is None or card.key in ("ae9", "ae7") else "")
         self.info.setText(
             f"SbAe9-AudioMon {__version__}<br>"
             f"Driver: {core.driver_info()}<br>"
@@ -264,9 +280,7 @@ class SettingsPage(Page):
             f"ONE-SIDED: one What U Hear channel silent, noisy or {onesided.LEVEL_SKEW_DB:.0f} dB off while the "
             f"other still matches the output, for over {onesided.ONE_SIDED_AFTER} s; the last "
             f"{onesided.SAVE_SECONDS:.0f} s are saved as a WAV<br>"
-            f"GATED: What U Hear plays in {gated.PERIOD // 2}-frame bursts with gaps between (the driver "
-            f"0.10.x half-speed fault) for over {gated.GATED_AFTER} s; the last "
-            f"{gated.SAVE_SECONDS:.0f} s are saved as a WAV<br>"
+            + gated_line +
             f"Log: {self.win.log.path}<br>Config: {CONFIG_PATH}")
         super().showEvent(e)
 
@@ -487,9 +501,8 @@ class MainWindow(QWidget):
             ql.addWidget(rb)
             return rb
 
-        self.q_auto = quick("Auto-wire", "Auto-wire AE-9 (Settings → Monitoring)", self.set_auto)
-        self.q_idle = quick("Let idle", "Let the AE-9 idle (Settings → Monitoring). Keep it on if a player "
-                                     "opens hw:AE9,0 directly (native DSD, bit-perfect mpd).",
+        self.q_auto = quick("Auto-wire", "Auto-wire the card (Settings → Monitoring)", self.set_auto)
+        self.q_idle = quick("Let idle", f"Let the {core.card_short()} idle (Settings → Monitoring).",
                        self.set_let_idle)
         self.q_capture = quick("Always capture", "Always capture inputs (Settings → Monitoring)",
                                self.set_always_capture)
@@ -586,8 +599,11 @@ class MainWindow(QWidget):
         self.title_bar.refresh_cards()
         self.side_caption.setText(f"{short} Monitoring")
         self.device_lbl.setText(short)
-        self.q_idle.setToolTip(f"Let the {short} idle (Settings → Monitoring). Keep it on if a player "
-                               f"opens hw:{core.card_id()},0 directly (native DSD, bit-perfect mpd).")
+        card = core.card()
+        dsd = (f" Keep it on if a player opens hw:{core.card_id()},0 directly "
+               "(native DSD, bit-perfect mpd)." if card is not None and card.has("dsd") else "")
+        self.q_auto.setToolTip(f"Auto-wire {short} (Settings → Monitoring)")
+        self.q_idle.setToolTip(f"Let the {short} idle (Settings → Monitoring)." + dsd)
         self.q_capture.setToolTip(f"Always capture inputs on the {short} (Settings → Monitoring)")
         self.settings.sync()
 

@@ -36,7 +36,7 @@ whose driver support is experimental (see [The AE-7](#the-ae-7)).
   In. With more than one managed card in the machine, the card name at the
   top left has Sound Blaster Command's drop-down menu to pick the one to
   meter, and remembers it.
-- **Lets the card idle**: meters never keep the AE-9 awake by default.
+- **Lets the card idle**: meters never keep the detected card awake by default.
 - **Manual Meters**: two 2 to 8 channel meters you wire up by hand.
 - The same four palettes, **Glass** look and UI scaling as Sound Blaster
   Command.
@@ -310,7 +310,9 @@ Monitor and Event Log pages. Times are local, to the second, to line up with
   Redirect, the front speakers' Level and Distance, Optical Out Mirror, and
   driver 0.12.2's Voice Clarity effects, Mic Monitor and Headphone / Line Out
   Virtualization, and driver 0.12.3's Mic Monitor Used Since Power-up (read
-  with `amixer -c AE9`, never written);
+  with `amixer -c AE9`, never written). On a ZxR the same lines follow its
+  Output Select, Direct Output, 600 Ω relay, Full-Range Front/Rear Speakers
+  and its own mic controls instead of the AE-9-only ones;
 - the playback stream's format, rate and buffer when it opens or changes
   (from `/proc/asound/AE9/pcm0p/sub0/hw_params`);
 - SILENT, ONE-SIDED and GATED start and end, and where the WAV was saved;
@@ -497,9 +499,10 @@ alternative for players that open the hardware directly.
 
 A meter is offered only when the driver has its PCM, so a card (or a running
 driver) without one simply has fewer meters; an absent PipeWire node reads
-"not found" instead of failing. The AE-9's ONE-SIDED and GATED fault checks
-are specific to that card's DSP controls, so they stay off on a ZxR (SILENT
-still runs).
+"not found" instead of failing. On the ZxR, SILENT and ONE-SIDED follow its
+own `Output Select` (Headphones / Speakers / Direct Stereo), `Direct Output`,
+`ACM 600 Ohm Gain` and full-range switches; the AE-9-only GATED fault check
+stays off (it is that driver's 0.10.x fault).
 
 With an AE-9, AE-7 or ZxR (or more than one) in the machine, the card name
 at the top left is Sound Blaster Command's picker: a drop-down arrow and a

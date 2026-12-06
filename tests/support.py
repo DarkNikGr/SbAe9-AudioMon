@@ -58,16 +58,49 @@ DRIVER_STATE = {"Headphone Profile": "Off", "PCM Bit Depth": "24-bit", "Direct M
                 "Headphone Virtualization Switch": "on", "Line Out Virtualization Switch": "off",
                 "Card Answering": "on", "Driver Health": "0, 0, 0, 0, 0, 96, 5, 86"}
 
+# The ZxR's watched controls as its driver exposes them (driver 0.15+, the
+# same names the live card lists). FakeControls gives a ZxR window only these,
+# so a name that is not on the card cannot fill first_state.
+ZXR_DRIVER_STATE = {
+    "Output Select": "Speakers", "Direct Output": "Speakers",
+    "SBX Switch": "off", "Speaker Config": "5.1", "ACM 600 Ohm Gain": "off",
+    "Master Playback Switch": "off", "Master Playback Volume": "-23 dB",
+    "Bass Redirect Switch": "off", "Bass Redirect Sub Boost Switch": "off",
+    "Bass Redirect Crossover": "80 Hz",
+    "Full-Range Front Speakers": "off", "Full-Range Rear Speakers": "off",
+    "Speaker Level Front L Volume": "+0 dB", "Speaker Level Front R Volume": "+0 dB",
+    "Speaker Distance Front L": "0 cm", "Speaker Distance Front R": "0 cm",
+    "FX Surround Switch": "off", "Enable InFX Capture Switch": "off",
+    "Noise Reduction Capture Switch": "off",
+    "Acoustic Echo Cancellation Capture Switch": "off",
+    "Mic Smart Volume Capture Switch": "off", "Voice Focus Capture Switch": "off",
+    "Voice Morphing Capture Switch": "off",
+    "Voice Morphing Preset Capture Enum": "Neutral",
+    "Mic Monitor Playback Switch": "off", "Mic Monitor Playback Volume": "0",
+    "Speaker EQ Switch": "off", "Rear RCA In Mute Switch": "off",
+    "Headphone Jack": "off",
+}
+
 
 class FakeControls:
-    """Stands in for driverstate.ControlWatcher: set() is a control changing."""
+    """Stands in for driverstate.ControlWatcher: set() is a control changing.
 
-    def __init__(self, *a, **k):
+    Like the real watcher, the first poll returns only the controls the card
+    actually has (its watch set), so a watched name missing from the card
+    leaves first_state short, exactly as on the hardware."""
+
+    def __init__(self, card=None, watch=None, health=True, *a, **k):
         global CONTROLS
         CONTROLS = self
+        from audiomon import driverstate
         self.error = None
-        self.values = dict(DRIVER_STATE)
-        self._pending = list(self.values.items())
+        self.watch = set(watch) if watch is not None else set(DRIVER_STATE)
+        if health:
+            self.watch.add(driverstate.HEALTH)
+        # the ZxR's watch set is the one with Output Select (and no health)
+        self.values = dict(ZXR_DRIVER_STATE if "Output Select" in self.watch else DRIVER_STATE)
+        self._pending = [(name, value) for name, value in self.values.items()
+                         if name in self.watch]
 
     def set(self, name, value):
         self.values[name] = value

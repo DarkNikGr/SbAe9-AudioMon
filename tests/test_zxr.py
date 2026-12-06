@@ -117,7 +117,8 @@ class Model(unittest.TestCase):
             self.assertNotIn(name, watch, name)
         for name in ("Output Select", "Direct Output", "ACM 600 Ohm Gain",
                      "Full-Range Front Speakers", "Full-Range Rear Speakers",
-                     "Rear RCA In Mute Switch", "Voice Focus Capture Switch"):
+                     "Rear RCA In Mute Switch", "Voice Focus Capture Switch",
+                     "Voice Morphing Capture Switch", "Voice Morphing Preset Capture Enum"):
             self.assertIn(name, watch, name)
         # wave-4 controls that the driver really exposes
         for name in ("Headphone Jack", "Mic Monitor Playback Volume",
@@ -341,13 +342,22 @@ class OnZxR(MonitorTest):
     def test_watch_list_fills_the_first_state_without_the_timeout(self):
         watch = driverstate.watch_for(core.card())
         self.assertEqual(len(watch), len(set(watch)))
-        # A watched control the ZxR doesn't have keeps first_state below
-        # first_expected, so the first-state line waits out the 1 s timeout.
-        # Voice Morphing is the AE-9's; the ZxR has Voice Focus instead.
-        self.assertNotIn("Voice Morphing Capture Enum", watch)
+        # The fake ZxR exposes every watched control, so the first poll fills
+        # first_state and the line is logged at once. A watched name the card
+        # does not have would leave first_state short and the line would wait
+        # out the 1 s timeout (the fake now yields only the watch set).
+        self.assertNotIn("Voice Morphing Capture Enum", watch)   # AE-9-only name
         self.assertIn("Voice Focus Capture Switch", watch)
+        self.assertIn("Voice Morphing Capture Switch", watch)
+        self.assertIn("Voice Morphing Preset Capture Enum", watch)
         self.assertIn("Voice Morphing Capture Enum", driverstate.WATCH)
         self.assertEqual(self.view.first_expected, len(watch))
+        log = self.log_text()
+        self.assertIn("Driver state:", log)
+        self.assertEqual(self.view.first_state, {})     # not left waiting for the timeout
+        line = log.split("Driver state: ", 1)[1].splitlines()[0]
+        for name in watch:
+            self.assertIn(f"{driverstate.short(name)} ", line)
 
     def test_settings_name_the_card_not_the_ae9(self):
         texts = [self.win.settings.auto_cb.text(), self.win.settings.idle_cb.text(),
@@ -374,9 +384,9 @@ class OnZxR(MonitorTest):
 
     def test_output_note_names_the_jack_and_600_ohm(self):
         self.view.driver_state.update({"Output Select": "Headphones", "ACM 600 Ohm Gain": "on"})
-        self.assertEqual(self.view._format_notes("monitor"), ["→ headphones", "600 Ω"])
+        self.assertEqual(self.view._format_notes("monitor")[:2], ["→ headphones", "600 Ω"])
         self.view.driver_state.update({"Output Select": "Direct Stereo", "Direct Output": "Speakers"})
-        self.assertEqual(self.view._format_notes("monitor"), ["→ RCA out (Direct)"])
+        self.assertEqual(self.view._format_notes("monitor")[:1], ["→ RCA out (Direct)"])
 
     def test_headphone_jack_is_read_only_status(self):
         support.CONTROLS.set("Output Select", "Speakers")
@@ -387,8 +397,9 @@ class OnZxR(MonitorTest):
             lambda: self.view.driver_state.get("Headphone Jack") == "on"))
         # plugging headphones reports presence only: Output Select did not move
         self.assertEqual(self.view.driver_state.get("Output Select"), "Speakers")
-        self.assertEqual(self.view._format_notes("monitor"),
-                         ["→ RCA out", "Headphone Jack: plugged"])
+        notes = self.view._format_notes("monitor")
+        self.assertIn("→ RCA out", notes)
+        self.assertIn("Headphone Jack: plugged", notes)
         support.CONTROLS.set("Headphone Jack", "off")
         self.assertTrue(wait_until(
             lambda: self.view.driver_state.get("Headphone Jack") == "off"))
@@ -526,7 +537,18 @@ class OneSidedHoldsOnZxR(MonitorTest):
         view.wuh_ready_since = time.monotonic() - 10
         view.silence.active = False
         view.gated.active = False
-        view.driver_state["Mic Monitor Playback Switch"] = "off"
+        view.settle.clear()                     # no settle left from the window's start-up
+        view.driver_state.update({
+            "Output Select": "Speakers",        # the DSP (speaker) path, as with a 5.1 tap
+            "Speaker Config": "5.1",
+            "SBX Switch": "off",
+            "Bass Redirect Switch": "off",
+            "Speaker Level Front L Volume": "+0 dB",
+            "Speaker Level Front R Volume": "+0 dB",
+            "Speaker Distance Front L": "0 cm",
+            "Speaker Distance Front R": "0 cm",
+            "Mic Monitor Playback Switch": "off",
+        })
 
     def tearDown(self):
         super().tearDown()
@@ -535,6 +557,20 @@ class OneSidedHoldsOnZxR(MonitorTest):
 
     def held(self, now=None, pw_held=False, both_why=""):
         return self.view._onesided_held(now or time.monotonic(), pw_held, both_why)
+
+    def tick_calls(self):
+        """Run one tick with the driver/PipeWire watches and the graph
+        reconcile held still, and return what ONE-SIDED received."""
+        calls = []
+        self.view.onesided.update = lambda *a, **k: calls.append((a[3], a[4], k))
+        self.view._watch_driver = lambda now: None
+        self.view._watch_pipewire = lambda now: None
+        self.view.seen_version = self.view.graph.version
+        self.view.last_reconcile = time.monotonic()
+        self.view.fixed["monitor"].start(6)     # a multichannel output tap too
+        self.view.tick(time.monotonic(), 0.03)
+        self.assertEqual(len(calls), 1)
+        return calls[0]
 
     def test_six_channels_are_judged_while_playing(self):
         self.assertEqual(self.held(), "")
@@ -571,16 +607,24 @@ class OneSidedHoldsOnZxR(MonitorTest):
         self.assertIn("multichannel", self.held())
 
     def test_tick_passes_the_stopped_hold_to_one_sided(self):
-        calls = []
-        self.view.onesided.update = lambda *a, **k: calls.append((a[3], a[4], k))
-        self.view.fixed["monitor"].start(6)     # a multichannel output tap
         self.view.sink_state = "idle"
-        self.view.tick(time.monotonic(), 0.03)
-        self.assertEqual(len(calls), 1)
-        judge, held, setup = calls[0]
+        judge, held, setup = self.tick_calls()
         self.assertFalse(judge)
         self.assertEqual(held, "playback stopped, ZxR sink idle")
-        self.assertEqual(setup, {})             # not in DSP headphone mode: no SBX/setup rules
+        # the DSP speaker rules are still computed, but the hold stops a verdict
+        self.assertEqual(set(setup), {"sbx", "level_offset_db", "side_delay", "no_lows"})
+
+    def test_tick_passes_a_non_stopped_hold_to_one_sided(self):
+        self.view.wuh_ready_since = None        # the tap went away while playing
+        judge, held, _ = self.tick_calls()
+        self.assertFalse(judge)
+        self.assertEqual(held, "What U Hear unwired/absent")
+
+    def test_tick_judges_the_six_channel_front_pair(self):
+        judge, held, setup = self.tick_calls()
+        self.assertTrue(judge)
+        self.assertEqual(held, "")
+        self.assertIn("sbx", setup)             # the DSP speaker rules reached the detector
 
 
 class Selector(MonitorTest):

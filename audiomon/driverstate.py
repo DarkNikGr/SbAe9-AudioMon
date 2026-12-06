@@ -55,7 +55,10 @@ ZXR_WATCH = (
     "Enable InFX Capture Switch",
     "Noise Reduction Capture Switch", "Acoustic Echo Cancellation Capture Switch",
     "Mic Smart Volume Capture Switch", "Voice Focus Capture Switch",
-    # no Voice Morphing Capture Enum on the ZxR: Voice Focus is its mic effect
+    # the ZxR's own Voice Morphing controls (the AE-9-only
+    # "Voice Morphing Capture Enum" does not exist here); Voice Focus is an
+    # additional beam-forming effect, not a replacement
+    "Voice Morphing Capture Switch", "Voice Morphing Preset Capture Enum",
     "Mic Monitor Playback Switch", "Mic Monitor Playback Volume",
     "Speaker EQ Switch",
     "Rear RCA In Mute Switch",
@@ -117,6 +120,8 @@ SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround 
          "Full-Range Front Speakers": "Full-range front",
          "Full-Range Rear Speakers": "Full-range rear",
          "Enable InFX Capture Switch": "InFX", "Voice Focus Capture Switch": "Voice Focus",
+         "Voice Morphing Capture Switch": "Voice morphing",
+         "Voice Morphing Preset Capture Enum": "Voice morphing preset",
          "Rear RCA In Mute Switch": "Rear RCA In",
          "Speaker Level Front L Volume": "Front L level", "Speaker Level Front R Volume": "Front R level",
          "Speaker Distance Front L": "Front L distance", "Speaker Distance Front R": "Front R distance",

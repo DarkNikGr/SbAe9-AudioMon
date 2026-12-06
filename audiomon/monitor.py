@@ -213,12 +213,18 @@ def details(key, card=None):
 DETAILS_ZXR = {
     "monitor": "What PipeWire sends to the ZxR's one output (hw:ZxR,0): "
                "Speakers, Headphones or Direct Stereo, as Output Select says. "
-               "PCM 1 is a raw-ALSA alternative and isn't metered separately.",
+               "PCM 1 is a raw-ALSA alternative and isn't metered separately. "
+               "The ACM headphone jack's presence is read-only: by default, "
+               "Windows does not auto-mute the speakers or switch the output "
+               "when headphones are plugged (\"Mute speakers when headphones "
+               "are connected\" is opt-in), so Output Select stays in charge.",
     "optical_out": "What PipeWire sends to the ZxR's optical output (hw:ZxR,4: "
                    "alsa_output.pci-….optical_out). Stereo only, up to 96 kHz, and "
                    "independent of the main output.",
     "wuh": "What the ZxR actually plays, after its DSP (the card's What U Hear "
-           "loopback, hw:ZxR,2). It is 48 kHz stereo.",
+           "loopback, hw:ZxR,2). It is 48 kHz, stereo or 5.1 in Windows' order "
+           "FL FR FC LFE RL RR (the 5.1 duplex profile exposes the six-channel "
+           "\"What U Hear 5.1\").",
     "mic": "The ZxR's microphone input (hw:ZxR,0: alsa_input.pci-….analog-stereo).",
     "optical": "The ZxR DBpro's optical in jack (hw:ZxR,3: alsa_input.pci-….optical_in). "
                "It is 48 kHz. With no light on the jack it reads silence.",
@@ -529,7 +535,12 @@ class AE9View(QWidget):
             elif both_why or self._settling(now, "onesided"):
                 held = both_why or self._settling(now, "onesided")
             elif (stream_ch or 2) > 2 or self.fixed["monitor"].channels > 2:
-                held = "multichannel stream (What U Hear carries only the front pair)"
+                # The ZxR's 6-channel What U Hear starts with FL FR, the same
+                # front pair ONE-SIDED compares; a stereo tap on a multichannel
+                # stream cannot be assumed to be the front pair.
+                if not (self.card is not None and self.card.key == "zxr"
+                        and self.fixed["wuh"].channels >= 6):
+                    held = "multichannel stream (What U Hear carries only the front pair)"
             elif self.sink_state != "running":
                 held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
             elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
@@ -575,15 +586,25 @@ class AE9View(QWidget):
             return driverstate.wire_bits(fmt or (node_format(node) or {}).get("format"))
         return driverstate.capture_bits()
 
-    def _format_notes(self, key):
+    def _format_notes(self, key, node=None, channels=None):
         """What the driver does to a tap right now, for its format line."""
         ds = self.driver_state
+        zxr = self.card is not None and self.card.key == "zxr"
         if key == "monitor":
             jack = driverstate.output_jack(ds, self.card)
             notes = [f"→ {jack}"] if jack else []
-            if (self.card is not None and self.card.key == "zxr" and jack
-                    and jack.startswith("headphones") and ds.get("ACM 600 Ohm Gain") == "on"):
-                notes.append("600 Ω")
+            if zxr:
+                if jack and jack.startswith("headphones") and ds.get("ACM 600 Ohm Gain") == "on":
+                    notes.append("600 Ω")
+                dsp = driverstate.in_dsp_mode(ds, self.card)
+                if dsp and driverstate.sub_boost_active(ds):
+                    notes.append("sub boost")
+                if dsp and driverstate.speaker_eq_on(ds):
+                    notes.append("Speaker EQ")
+                plugged = driverstate.headphone_jack(ds)
+                if plugged is not None:
+                    notes.append("Headphone Jack: plugged" if plugged
+                                 else "Headphone Jack: empty")
             return notes
         if key == "mic":
             notes = []
@@ -597,8 +618,12 @@ class AE9View(QWidget):
                 if ds.get("Mic Monitor Used Since Power-up") == "on":
                     notes.append("⚠ broken: Mic Monitor used since power-up (power off to clear)")
             if ds.get("Mic Monitor Playback Switch") == "on":
-                notes.append("Mic Monitor on")
+                level = ds.get("Mic Monitor Playback Volume")
+                notes.append("Mic Monitor on" + (f" ({level}%)" if zxr and level else ""))
             return notes
+        if key == "wuh" and zxr and channels == 6:
+            order = self.card.features.get("whu_channel_map") or ()
+            return ["6 ch" + (f" ({' '.join(order)})" if order else "")]
         return []
 
     def _settle_for(self, now, which, why):
@@ -793,9 +818,9 @@ class AE9View(QWidget):
                 panel.set_format("")
                 self._set_wired(key, title, False, "absent")
                 continue
-            panel.set_format(" · ".join(t for t in [format_text(node, self._card_bits(key, node))]
-                                        + self._format_notes(key) if t))
             src = snap.out_ports(node, monitor=(key in ("monitor", "optical_out")))
+            panel.set_format(" · ".join(t for t in [format_text(node, self._card_bits(key, node))]
+                                        + self._format_notes(key, node, len(src)) if t))
             want = choose_channels(len(src)) if src else panel.channels
             if want != panel.channels:
                 panel.start(want)

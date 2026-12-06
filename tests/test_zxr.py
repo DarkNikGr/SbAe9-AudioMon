@@ -93,6 +93,9 @@ class Model(unittest.TestCase):
         self.assertTrue(f["optical_out"])
         self.assertEqual(f["optical_out_max"], 96000)
         self.assertEqual(f["whu_rates"], (48000,))    # What U Hear is 48 kHz only
+        self.assertEqual(f["whu_channels"], (2, 6))   # stereo or the DSP's 5.1 mix
+        self.assertEqual(f["whu_channel_map"], ("FL", "FR", "FC", "LFE", "RL", "RR"))
+        self.assertEqual(list(f["whu_channel_map"]), core.CHANNEL_MAPS[6])
         self.assertEqual(f["line_in"], True)
         self.assertEqual(f["aux_in"], False)
         self.assertNotIn(384000, f["direct_rates"])
@@ -113,11 +116,34 @@ class Model(unittest.TestCase):
                      "Full-Range Front Speakers", "Full-Range Rear Speakers",
                      "Rear RCA In Mute Switch"):
             self.assertIn(name, watch, name)
+        # wave-4 controls that the driver really exposes
+        for name in ("Headphone Jack", "Mic Monitor Playback Volume",
+                     "Bass Redirect Sub Boost Switch", "Speaker EQ Switch"):
+            self.assertIn(name, watch, name)
+        # still unproven: no Mic EQ / PMR1 / polarity / speaker-type presets
+        for name in ("PMR1", "Polarity Invert", "Speaker EQ Preset", "Fine-tuned for"):
+            self.assertNotIn(name, watch, name)
         self.assertEqual(set(driverstate.watch_for(zxr.ZXR)), watch)
         self.assertEqual(set(driverstate.watch_for(boards.MODELS["ae9"])),
                          set(driverstate.WATCH))            # the AE-9 path is unchanged
         self.assertFalse(driverstate.health_for(zxr.ZXR))
         self.assertTrue(driverstate.health_for(boards.MODELS["ae9"]))
+
+    def test_wave4_state_helpers(self):
+        ds = {"Output Select": "Speakers", "Speaker Config": "5.1",
+              "Bass Redirect Switch": "on", "Bass Redirect Sub Boost Switch": "on",
+              "Speaker EQ Switch": "on", "Headphone Jack": "on"}
+        self.assertTrue(driverstate.sub_boost_active(ds))
+        self.assertFalse(driverstate.sub_boost_active(
+            dict(ds, **{"Bass Redirect Switch": "off"})))
+        self.assertFalse(driverstate.sub_boost_active(
+            dict(ds, **{"Speaker Config": "2.0"})))
+        self.assertTrue(driverstate.speaker_eq_on(ds))
+        self.assertFalse(driverstate.speaker_eq_on(
+            dict(ds, **{"Speaker EQ Switch": "off"})))
+        self.assertTrue(driverstate.headphone_jack(ds))
+        self.assertFalse(driverstate.headphone_jack({"Headphone Jack": "off"}))
+        self.assertIsNone(driverstate.headphone_jack({}))   # older driver / other card
 
     def test_zxr_rules_use_output_select(self):
         ds = {"Output Select": "Speakers", "Direct Output": "Speakers",
@@ -176,6 +202,17 @@ class Taps(unittest.TestCase):
         self.assertIn("48 kHz", monitor.details("optical", core.card()))
         self.assertIn("hw:ZxR,6", monitor.details("line_in", core.card()))
         self.assertIn("DBpro", monitor.details("line_in", core.card()))
+        wuh = monitor.details("wuh", core.card())
+        self.assertIn("hw:ZxR,2", wuh)
+        self.assertIn("48 kHz", wuh)
+        self.assertIn("5.1", wuh)
+        for channel in ("FL", "FR", "FC", "LFE", "RL", "RR"):
+            self.assertIn(channel, wuh)
+        # read-only jack status, and Windows' default policy, are on the Output meter
+        output = monitor.details("monitor", core.card())
+        self.assertIn("headphone jack", output.lower())
+        self.assertIn("does not auto-mute", output)
+        self.assertIn("Output Select stays in charge", output)
 
     def test_missing_pcms_hide_their_meters(self):
         taps = self.taps(support.ZXR_CARD_FEW)
@@ -215,6 +252,16 @@ class PipeWireNodes(unittest.TestCase):
                          {"monitor": 1, "optical_out": 3, "wuh": 5,
                           "mic": 4, "optical": 6, "rear_rca": None, "line_in": 7})
         self.assertNotIn("direct", found)   # PCM 1 is raw-ALSA only
+
+    def test_the_six_channel_wuh_is_the_same_source(self):
+        # the 5.1 duplex profile names PCM 2's six-channel tap what_u_hear_51
+        found = self.found([
+            node(5, "Audio/Source", "alsa_input.pci-x.what_u_hear_51", 2,
+                 "ZxR What U Hear 5.1"),
+        ])
+        self.assertEqual(found["wuh"].id, 5)
+        self.assertEqual(ae9.input_kind(found["wuh"].props), "what_u_hear")
+        self.assertEqual(zxr.ZXR_PCMS["what_u_hear"], 2)
 
     def test_direct_stereo_plays_on_pcm0(self):
         found = self.found([
@@ -306,6 +353,92 @@ class OnZxR(MonitorTest):
         self.assertEqual(self.view._format_notes("monitor"), ["→ headphones", "600 Ω"])
         self.view.driver_state.update({"Output Select": "Direct Stereo", "Direct Output": "Speakers"})
         self.assertEqual(self.view._format_notes("monitor"), ["→ RCA out (Direct)"])
+
+    def test_headphone_jack_is_read_only_status(self):
+        support.CONTROLS.set("Output Select", "Speakers")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Output Select") == "Speakers"))
+        support.CONTROLS.set("Headphone Jack", "on")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Headphone Jack") == "on"))
+        # plugging headphones reports presence only: Output Select did not move
+        self.assertEqual(self.view.driver_state.get("Output Select"), "Speakers")
+        self.assertEqual(self.view._format_notes("monitor"),
+                         ["→ RCA out", "Headphone Jack: plugged"])
+        support.CONTROLS.set("Headphone Jack", "off")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Headphone Jack") == "off"))
+        self.assertIn("Headphone Jack: empty", self.view._format_notes("monitor"))
+        self.assertIn("Driver: Headphone jack on → off", self.log_text())
+
+    def test_wave4_controls_show_on_the_monitor(self):
+        support.CONTROLS.set("Output Select", "Speakers")
+        support.CONTROLS.set("Speaker Config", "5.1")
+        support.CONTROLS.set("Bass Redirect Switch", "on")
+        support.CONTROLS.set("Bass Redirect Sub Boost Switch", "on")
+        support.CONTROLS.set("Speaker EQ Switch", "on")
+        support.CONTROLS.set("Mic Monitor Playback Switch", "on")
+        support.CONTROLS.set("Mic Monitor Playback Volume", "60")
+        self.assertTrue(wait_until(lambda: all(
+            self.view.driver_state.get(name) == value
+            for name, value in (("Bass Redirect Sub Boost Switch", "on"),
+                                ("Speaker EQ Switch", "on"),
+                                ("Mic Monitor Playback Volume", "60")))))
+        monitor_notes = self.view._format_notes("monitor")
+        self.assertIn("sub boost", monitor_notes)
+        self.assertIn("Speaker EQ", monitor_notes)
+        self.assertIn("Mic Monitor on (60%)", self.view._format_notes("mic"))
+        # the watched controls also reach the debug log (the initial-state line)
+        self.assertTrue(wait_until(lambda: all(
+            name in self.log_text() for name in
+            ("Sub boost", "Speaker EQ", "Mic Monitor level"))))
+        # the sub boost word is only sent with Bass Redirect on and an LFE layout
+        support.CONTROLS.set("Bass Redirect Switch", "off")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Bass Redirect Switch") == "off"))
+        self.assertNotIn("sub boost", self.view._format_notes("monitor"))
+
+    def test_wuh_six_channels_are_labelled(self):
+        self.assertEqual(self.view._format_notes("wuh", None, 2), [])
+        self.assertEqual(self.view._format_notes("wuh", None, 6),
+                         ["6 ch (FL FR FC LFE RL RR)"])
+
+
+class SixChannelWuh(MonitorTest):
+    """The ZxR's 5.1 duplex profile exposes PCM 2's six-channel What U Hear."""
+
+    cards = (support.ZXR_CARD,)
+
+    def tearDown(self):
+        super().tearDown()
+        core.select_card("")
+        support.reset()
+
+    def test_six_channel_node_is_metered_in_windows_order(self):
+        self.pw.card_present(False)          # the fake's AE-9 nodes: not this card
+        sink = self.pw._node({
+            "node.name": "alsa_output.pci-x.analog-stereo", "node.description": "ZxR ACM",
+            "media.class": "Audio/Sink", "api.alsa.path": "hw:ZxR,0",
+            "alsa.id": "ZxR", "alsa.device": "0", "alsa.driver_name": "SB-ZxR",
+            "alsa.card_name": "Sound Blaster ZxR"}, state="running")
+        for ch in ("FL", "FR"):
+            self.pw._port(sink, "in", f"playback_{ch}", ch)
+            self.pw._port(sink, "out", f"monitor_{ch}", ch, monitor=True)
+        wuh = self.pw._node({
+            "node.name": "alsa_input.pci-x.what_u_hear_51",
+            "node.description": "ZxR What U Hear 5.1", "media.class": "Audio/Source",
+            "api.alsa.path": "hw:ZxR,2", "alsa.id": "ZxR", "alsa.device": "2",
+            "alsa.driver_name": "SB-ZxR", "alsa.card_name": "Sound Blaster ZxR"},
+            state="running")
+        for ch in ("FL", "FR", "FC", "LFE", "RL", "RR"):
+            self.pw._port(wuh, "out", f"capture_{ch}", ch)
+        self.pw._bump()
+        self.assertTrue(wait_until(lambda: self.view.present.get("wuh") == wuh))
+        self.assertTrue(wait_until(lambda: self.view.fixed["wuh"].channels == 6))
+        self.assertEqual(self.view.fixed["wuh"].state.names,
+                         ["FL", "FR", "FC", "LFE", "RL", "RR"])
+        self.assertEqual(self.view.fixed["wuh"].fmt_lbl.text(),
+                         "6 ch (FL FR FC LFE RL RR)")
 
 
 class Selector(MonitorTest):

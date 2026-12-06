@@ -45,7 +45,7 @@ CARD_ANSWERING = "Card Answering"
 ZXR_WATCH = (
     "Output Select", "Direct Output", "SBX Switch", "Speaker Config",
     "ACM 600 Ohm Gain",
-    "Bass Redirect Switch", "Bass Redirect Crossover",
+    "Bass Redirect Switch", "Bass Redirect Sub Boost Switch", "Bass Redirect Crossover",
     "Full-Range Front Speakers", "Full-Range Rear Speakers",
     "Speaker Level Front L Volume", "Speaker Level Front R Volume",
     "Speaker Distance Front L", "Speaker Distance Front R",
@@ -54,7 +54,12 @@ ZXR_WATCH = (
     "Noise Reduction Capture Switch", "Acoustic Echo Cancellation Capture Switch",
     "Mic Smart Volume Capture Switch", "Voice Focus Capture Switch",
     "Voice Morphing Capture Enum",
-    "Mic Monitor Playback Switch", "Rear RCA In Mute Switch",
+    "Mic Monitor Playback Switch", "Mic Monitor Playback Volume",
+    "Speaker EQ Switch",
+    "Rear RCA In Mute Switch",
+    # read-only: the ACM headphone jack's pin sense (wave 4). Watched so the
+    # debug log records it; it never switches the output.
+    "Headphone Jack",
 )
 
 
@@ -105,6 +110,7 @@ SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround 
          "Output Select": "Output", "Direct Output": "Direct output",
          "ACM 600 Ohm Gain": "600 Ω",
          "Bass Redirect Switch": "Bass Redirect", "Bass Redirect Crossover": "Bass Redirect crossover",
+         "Bass Redirect Sub Boost Switch": "Sub boost",
          "Full-Range Front Speakers": "Full-range front",
          "Full-Range Rear Speakers": "Full-range rear",
          "Enable InFX Capture Switch": "InFX", "Voice Focus Capture Switch": "Voice Focus",
@@ -118,7 +124,10 @@ SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround 
          "Mic Smart Volume Capture Switch": "Mic Smart Volume",
          "Mic EQ Capture Enum": "Mic EQ", "Voice Morphing Capture Enum": "Voice morphing",
          "Mic Monitor Playback Switch": "Mic Monitor",
+         "Mic Monitor Playback Volume": "Mic Monitor level",
          "Mic Monitor Used Since Power-up": "Mic Monitor used since power-up",
+         "Speaker EQ Switch": "Speaker EQ",
+         "Headphone Jack": "Headphone jack",
          "Headphone Virtualization Switch": "Headphone virtualization",
          "Line Out Virtualization Switch": "Line Out virtualization",
          "Card Answering": "Card answering"}
@@ -318,6 +327,28 @@ def bass_redirect_no_lows(ds):
     speakers above the crossover instead (both cards' values)."""
     return (ds.get("Bass Redirect Switch") == "on"
             and ds.get("Speaker Config") in SPEAKER_CONFIGS_WITH_LFE)
+
+
+def sub_boost_active(ds):
+    """The ZxR's sub boost is in effect: its switch is on, Bass Redirect is
+    on and the layout has an LFE channel. The driver sends the DSP word only
+    under those conditions, so this is also when it is worth saying so."""
+    return (ds.get("Bass Redirect Sub Boost Switch") == "on"
+            and bass_redirect_no_lows(ds))
+
+
+def speaker_eq_on(ds):
+    """The ZxR Speaker EQ bypass bit is off (the "Speaker EQ Switch" reads on).
+    The driver exposes only that bit, not the Windows speaker-type curves."""
+    return ds.get("Speaker EQ Switch") == "on"
+
+
+def headphone_jack(ds):
+    """The ZxR ACM headphone jack's read-only pin sense: True when plugged,
+    False when not, None when the control is absent (older driver or another
+    card). It never says anything about the output selection."""
+    value = ds.get("Headphone Jack")
+    return None if value is None else value == "on"
 
 
 def capture_bits():

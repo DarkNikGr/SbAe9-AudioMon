@@ -10,7 +10,7 @@ to the ZxR's jacks:
     playback  0 ZxR ACM  (Speakers, Headphones and Direct Stereo)
               1 raw-ALSA Direct Stereo (not a managed PipeWire sink)
               4 Sound Blaster ZxR DBpro Optical Out
-    capture   0 ZxR Mic                      2 ZxR What U Hear
+    capture   0 ZxR Mic                      2 ZxR What U Hear (2 or 6 ch)
               3 Sound Blaster ZxR DBpro Optical In  6 Sound Blaster ZxR DBpro Rear RCA In
 
 The driver's single-output mode plays every Output Select mode on PCM 0.
@@ -38,7 +38,7 @@ ZXR_PCMS = {
     "playback": 0,           # Speakers, Headphones and Direct Stereo
     "direct_raw": 1,         # raw-ALSA alternative, not a managed sink
     "mic": 0,                # capture side of PCM 0
-    "what_u_hear": 2,
+    "what_u_hear": 2,        # 2 ch, or 6 ch (5.1) in the 5.1 duplex profile
     "optical_in": 3,
     "optical_out": 4,
     "optical_passthrough": 5,
@@ -59,8 +59,9 @@ _FEATURES = {
     "optical_out_max": 96000,    # the ZxR optical output tops out at 96 kHz
     "dac_filters": 0,
     "lighting": False,
-    # AC-3 / DTS are encoded on the PC to PCM 5 (stereo only: What U Hear is
-    # 48 kHz stereo), the same flag SBC carries.
+    # AC-3 / DTS are encoded on the PC to PCM 5 (stereo): the driver's encoder
+    # path is unchanged. What U Hear itself now has a 6-channel 5.1 tap (see
+    # whu_channels); the user-space DDL bridge reads that, not PCM 5.
     "encoder": True, "encoder_pcm": 5, "encoder_51": False,
     "aux_in": False,
     "line_in": True,             # capture PCM 6 (DBpro rear RCA)
@@ -80,7 +81,9 @@ _FEATURES = {
     "dsp_rates": (44100, 48000, 88200, 96000),
     "direct_channels": 2,
     "mic_rates": (16000, 44100, 48000, 88200, 96000),
-    "whu_rates": (48000,),       # What U Hear is 48 kHz stereo
+    "whu_rates": (48000,),       # What U Hear is 48 kHz only
+    "whu_channels": (2, 6),      # stereo, or the DSP's 5.1 mix
+    "whu_channel_map": ("FL", "FR", "FC", "LFE", "RL", "RR"),   # Windows 5.1 order
     "formats": None,
 }
 
@@ -181,8 +184,8 @@ def _output_kind(props):
 
 
 def _input_kind(props):
-    """ae9.input_kind(), with the ZxR's PCMs: 0 mic, 2 What U Hear, 3 optical
-    in, 6 line in."""
+    """ae9.input_kind(), with the ZxR's PCMs: 0 mic, 2 What U Hear (stereo or
+    the 5.1 profile's six-channel what_u_hear_51), 3 optical in, 6 line in."""
     if _is_zxr(props):
         name = str(props.get("node.name", "")).lower()
         desc = str(props.get("node.description", "")).lower()

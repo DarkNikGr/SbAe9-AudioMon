@@ -486,10 +486,15 @@ Its meters follow its real PCMs rather than the AE-9's:
 |---|---|
 | Output | playback 0, `ZxR ACM` — Speakers, Headphones and Direct Stereo |
 | Optical Out | playback 4, `Sound Blaster ZxR DBpro Optical Out` |
-| What U Hear | capture 2 |
+| What U Hear | capture 2 — stereo or 6-channel 5.1 (FL FR FC LFE RL RR) |
 | Mic | capture 0 |
 | Optical In | capture 3 |
 | Line In | capture 6 |
+
+What U Hear records at 48 kHz and accepts 2 or 6 channels. The 5.1 duplex
+profile exposes the six-channel tap as What U Hear 5.1
+(`…what_u_hear_51`); AudioMon meters it in Windows' order FL FR FC LFE RL RR
+and keeps the stereo node when the profile offers both.
 
 **This needs the driver's single-output mode**, where Direct Stereo also
 plays on playback PCM 0. The output meter then stays on PCM 0 in all three
@@ -502,7 +507,12 @@ driver) without one simply has fewer meters; an absent PipeWire node reads
 "not found" instead of failing. On the ZxR, SILENT and ONE-SIDED follow its
 own `Output Select` (Headphones / Speakers / Direct Stereo), `Direct Output`,
 `ACM 600 Ohm Gain` and full-range switches; the AE-9-only GATED fault check
-stays off (it is that driver's 0.10.x fault).
+stays off (it is that driver's 0.10.x fault). The Output meter also shows the
+read-only `Headphone Jack` status and, while they are in effect, `sub boost`,
+`Speaker EQ` and the `Mic Monitor Playback Volume` level. The jack status never
+switches anything: Windows' default does not auto-mute the speakers when
+headphones are plugged ("Mute speakers when headphones are connected" is
+opt-in), so `Output Select` stays in charge.
 
 With an AE-9, AE-7 or ZxR (or more than one) in the machine, the card name
 at the top left is Sound Blaster Command's picker: a drop-down arrow and a

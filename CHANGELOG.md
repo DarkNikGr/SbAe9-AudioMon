@@ -26,13 +26,23 @@ Blaster AE-9. A debugging companion to
   bar, sidebar and status bar follow it.
 - PipeWire node matching accepts the ZxR's `SB-ZxR` card driver name as well
   as the AE driver module.
+- The ZxR's What U Hear is metered as 2 or 6 channels at 48 kHz. The 5.1
+  duplex profile's six-channel `what_u_hear_51` shows FL FR FC LFE RL RR
+  (Windows' order), and its format line says so.
+- The ZxR's read-only `Headphone Jack` status, `Mic Monitor Playback Volume`,
+  `Bass Redirect Sub Boost Switch` and `Speaker EQ Switch` now appear in the
+  debug log and, where they apply, on the Output and Mic meters. The jack is
+  reported only: Windows' default does not auto-mute or switch the output.
+  The unproven Mic EQ, PMR1 and polarity controls remain absent.
 
 ### Changed
 
 - On a ZxR, ONE-SIDED uses the card's one `Output Select` instead of the
   AE-9's `Direct Mode Switch`, so changing Headphones / Speakers / Direct
   Stereo settles the stream and the SBX/headphone rules apply. GATED stays
-  off (it is the AE-9 driver's 0.10.x fault); SILENT runs on every card.
+  off (it is the AE-9 driver's 0.10.x fault); SILENT runs on every card. A
+  six-channel What U Hear starts with the same FL FR front pair ONE-SIDED
+  compares, so the multichannel hold does not apply to it.
 - The ZxR follows only its real controls: `Output Select`, `Direct Output`,
   `ACM 600 Ohm Gain`, `Full-Range Front/Rear Speakers`, the speaker setup and
   its own mic effects. It no longer inherits the AE-9's Mic EQ, PCM Bit Depth,

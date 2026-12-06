@@ -533,6 +533,10 @@ class AE9View(QWidget):
             ds = self.driver_state
             dsp = driverstate.in_dsp_mode(ds, self.card)
             stream_ch = driverstate.channels(self.stream_format)
+            # Default: not held. The branches below override it; the ZxR's
+            # 6-channel What U Hear deliberately skips the "front pair only"
+            # hold, so it must not leave this unset.
+            held = ""
             if pw_held:
                 held = "PipeWire restarted"
             elif both_why or self._settling(now, "onesided"):

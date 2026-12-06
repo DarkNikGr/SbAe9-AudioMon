@@ -55,7 +55,7 @@ ZXR_WATCH = (
     "Enable InFX Capture Switch",
     "Noise Reduction Capture Switch", "Acoustic Echo Cancellation Capture Switch",
     "Mic Smart Volume Capture Switch", "Voice Focus Capture Switch",
-    "Voice Morphing Capture Enum",
+    # no Voice Morphing Capture Enum on the ZxR: Voice Focus is its mic effect
     "Mic Monitor Playback Switch", "Mic Monitor Playback Volume",
     "Speaker EQ Switch",
     "Rear RCA In Mute Switch",

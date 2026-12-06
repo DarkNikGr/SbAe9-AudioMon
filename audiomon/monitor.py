@@ -532,34 +532,7 @@ class AE9View(QWidget):
             # ONE-SIDED: only while What U Hear is wired, settled and not SILENT
             ds = self.driver_state
             dsp = driverstate.in_dsp_mode(ds, self.card)
-            stream_ch = driverstate.channels(self.stream_format)
-            # Default: not held. The branches below override it; the ZxR's
-            # 6-channel What U Hear deliberately skips the "front pair only"
-            # hold, so it must not leave this unset.
-            held = ""
-            if pw_held:
-                held = "PipeWire restarted"
-            elif both_why or self._settling(now, "onesided"):
-                held = both_why or self._settling(now, "onesided")
-            elif (stream_ch or 2) > 2 or self.fixed["monitor"].channels > 2:
-                # The ZxR's 6-channel What U Hear starts with FL FR, the same
-                # front pair ONE-SIDED compares; a stereo tap on a multichannel
-                # stream cannot be assumed to be the front pair.
-                if not (self.card is not None and self.card.key == "zxr"
-                        and self.fixed["wuh"].channels >= 6):
-                    held = "multichannel stream (What U Hear carries only the front pair)"
-            elif self.sink_state != "running":
-                held = f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
-            elif self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
-                held = "What U Hear unwired/absent"
-            elif self.silence.active:
-                held = "SILENT"
-            elif self.gated.active:
-                held = "GATED"
-            elif ds.get("Mic Monitor Playback Switch") == "on":
-                held = "Mic Monitor on (What U Hear carries the mic)"
-            else:
-                held = ""
+            held = self._onesided_held(now, pw_held, both_why)
             num = driverstate.number
             setup = {}
             if dsp and driverstate.headphone_mode(ds, self.card):
@@ -577,6 +550,35 @@ class AE9View(QWidget):
                 setup["no_lows"] = driverstate.bass_redirect_no_lows(ds)
             self.onesided.update(now, self.fixed["monitor"].capture, self.fixed["wuh"].capture,
                                  not held, held, **setup)
+
+    def _onesided_held(self, now, pw_held, both_why):
+        """Why ONE-SIDED is held right now, or "" to judge it. The ZxR's
+        6-channel What U Hear skips only the front-pair hold (its first two
+        channels are the FL FR pair ONE-SIDED compares); every other hold
+        still applies."""
+        if pw_held:
+            return "PipeWire restarted"
+        settling = both_why or self._settling(now, "onesided")
+        if settling:
+            return settling
+        stream_ch = driverstate.channels(self.stream_format)
+        zxr_front_pair = (self.card is not None and self.card.key == "zxr"
+                          and self.fixed["wuh"].channels >= 6)
+        if ((stream_ch or 2) > 2 or self.fixed["monitor"].channels > 2) and not zxr_front_pair:
+            # a stereo tap on a multichannel stream cannot be assumed to be
+            # the front pair
+            return "multichannel stream (What U Hear carries only the front pair)"
+        if self.sink_state != "running":
+            return f"playback stopped, {self.short} sink {self.sink_state or 'absent'}"
+        if self.wuh_ready_since is None or now - self.wuh_ready_since < WIRE_GRACE:
+            return "What U Hear unwired/absent"
+        if self.silence.active:
+            return "SILENT"
+        if self.gated.active:
+            return "GATED"
+        if self.driver_state.get("Mic Monitor Playback Switch") == "on":
+            return "Mic Monitor on (What U Hear carries the mic)"
+        return ""
 
     def _card_bits(self, key, node):
         """The bits the card itself uses on a fixed tap, or None to go by the

@@ -110,13 +110,14 @@ class Model(unittest.TestCase):
         watch = set(driverstate.ZXR_WATCH)
         for name in ("Direct Mode Switch", "PCM Bit Depth", "Headphone Profile",
                      "Head Unit Output", "Voice Clarity Capture Switch",
-                     "Mic EQ Capture Enum", "Headphone Virtualization Switch",
+                     "Mic EQ Capture Enum", "Voice Morphing Capture Enum",
+                     "Headphone Virtualization Switch",
                      "Line Out Virtualization Switch", "Optical Out Mirror Switch",
                      "Mic Monitor Used Since Power-up"):
             self.assertNotIn(name, watch, name)
         for name in ("Output Select", "Direct Output", "ACM 600 Ohm Gain",
                      "Full-Range Front Speakers", "Full-Range Rear Speakers",
-                     "Rear RCA In Mute Switch"):
+                     "Rear RCA In Mute Switch", "Voice Focus Capture Switch"):
             self.assertIn(name, watch, name)
         # wave-4 controls that the driver really exposes
         for name in ("Headphone Jack", "Mic Monitor Playback Volume",
@@ -337,6 +338,17 @@ class OnZxR(MonitorTest):
         self.assertTrue(self.view.faults)       # ONE-SIDED uses Output Select now
         self.assertFalse(self.view.gated_faults)   # the AE-9 0.10.x fault
 
+    def test_watch_list_fills_the_first_state_without_the_timeout(self):
+        watch = driverstate.watch_for(core.card())
+        self.assertEqual(len(watch), len(set(watch)))
+        # A watched control the ZxR doesn't have keeps first_state below
+        # first_expected, so the first-state line waits out the 1 s timeout.
+        # Voice Morphing is the AE-9's; the ZxR has Voice Focus instead.
+        self.assertNotIn("Voice Morphing Capture Enum", watch)
+        self.assertIn("Voice Focus Capture Switch", watch)
+        self.assertIn("Voice Morphing Capture Enum", driverstate.WATCH)
+        self.assertEqual(self.view.first_expected, len(watch))
+
     def test_settings_name_the_card_not_the_ae9(self):
         texts = [self.win.settings.auto_cb.text(), self.win.settings.idle_cb.text(),
                  self.win.settings.auto_hint.text(), self.win.settings.idle_hint.text(),
@@ -496,6 +508,79 @@ class SixChannelWuh(MonitorTest):
                          ["FL", "FR", "FC", "LFE", "RL", "RR"])
         self.assertEqual(self.view.fixed["wuh"].fmt_lbl.text(),
                          "6 ch (FL FR FC LFE RL RR)")
+
+
+class OneSidedHoldsOnZxR(MonitorTest):
+    """The ZxR's 6-channel What U Hear skips only the front-pair hold: a
+    stopped sink, an unwired tap, SILENT, GATED and Mic Monitor still hold
+    ONE-SIDED, as they do on the AE-9."""
+
+    cards = (support.ZXR_CARD,)
+
+    def setUp(self):
+        super().setUp()
+        view = self.view
+        view.fixed["wuh"].start(6)              # the 5.1 profile's tap
+        view.stream_format = "S32_LE, 6 ch, 48000 Hz"
+        view.sink_state = "running"
+        view.wuh_ready_since = time.monotonic() - 10
+        view.silence.active = False
+        view.gated.active = False
+        view.driver_state["Mic Monitor Playback Switch"] = "off"
+
+    def tearDown(self):
+        super().tearDown()
+        core.select_card("")
+        support.reset()
+
+    def held(self, now=None, pw_held=False, both_why=""):
+        return self.view._onesided_held(now or time.monotonic(), pw_held, both_why)
+
+    def test_six_channels_are_judged_while_playing(self):
+        self.assertEqual(self.held(), "")
+
+    def test_stopped_still_holds(self):
+        self.view.sink_state = "idle"
+        self.assertEqual(self.held(), "playback stopped, ZxR sink idle")
+
+    def test_unwired_still_holds(self):
+        self.view.wuh_ready_since = None
+        self.assertEqual(self.held(), "What U Hear unwired/absent")
+
+    def test_silent_and_gated_still_hold(self):
+        self.view.silence.active = True
+        self.assertEqual(self.held(), "SILENT")
+        self.view.silence.active = False
+        self.view.gated.active = True
+        self.assertEqual(self.held(), "GATED")
+
+    def test_mic_monitor_still_holds(self):
+        self.view.driver_state["Mic Monitor Playback Switch"] = "on"
+        self.assertEqual(self.held(), "Mic Monitor on (What U Hear carries the mic)")
+
+    def test_pipewire_and_settling_holds_come_first(self):
+        self.view.sink_state = "idle"
+        self.assertEqual(self.held(pw_held=True), "PipeWire restarted")
+        self.assertEqual(self.held(both_why="SBX switched on"), "SBX switched on")
+
+    def test_the_front_pair_hold_applies_to_a_stereo_tap_and_the_ae9(self):
+        self.view.fixed["wuh"].start(2)
+        self.assertIn("multichannel", self.held())
+        self.view.fixed["wuh"].start(6)
+        self.view.card = boards.MODELS["ae9"]
+        self.assertIn("multichannel", self.held())
+
+    def test_tick_passes_the_stopped_hold_to_one_sided(self):
+        calls = []
+        self.view.onesided.update = lambda *a, **k: calls.append((a[3], a[4], k))
+        self.view.fixed["monitor"].start(6)     # a multichannel output tap
+        self.view.sink_state = "idle"
+        self.view.tick(time.monotonic(), 0.03)
+        self.assertEqual(len(calls), 1)
+        judge, held, setup = calls[0]
+        self.assertFalse(judge)
+        self.assertEqual(held, "playback stopped, ZxR sink idle")
+        self.assertEqual(setup, {})             # not in DSP headphone mode: no SBX/setup rules
 
 
 class Selector(MonitorTest):

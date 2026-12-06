@@ -24,7 +24,7 @@ from sbae9kit import testing  # noqa: E402
 # The driver the kit's card snapshot was taken on (testing.card_info()), as
 # core.driver_info() writes it in the debug log
 _CARD = testing.card_info()
-FAKE_DRIVER = f"snd_hda_codec_creative_ae9 {_CARD['version']} srcversion {_CARD['srcversion']}"
+FAKE_DRIVER = f"snd_hda_codec_creative {_CARD['version']} srcversion {_CARD['srcversion']}"
 PW = None
 # the driver's "Card Model" per ALSA card number (0.13.0+); empty: an older driver
 CARD_MODELS = {}
@@ -39,10 +39,10 @@ REAL = {}   # the real classes, before the fakes replace them
 # fake card lives here (same shape as kit_testing.AE9_CARD). Its PCMs, as on
 # the real card: 0p/1p/4p playback, 0c/2c/3c/6c capture.
 ZXR_CARD = ("ZxR", "Sound Blaster ZxR", "Creative Labs Sound Blaster ZxR at 0xf7e04000 irq 98",
-            (0x1102, 0x0033), "snd-hda-codec-creative-ae9",
+            (0x1102, 0x0033), "snd-hda-codec-creative",
             ("0p", "0c", "1p", "2c", "3c", "4p", "6c"))
 ZXR_CARD_FEW = ("ZxR", "Sound Blaster ZxR", "Creative Labs Sound Blaster ZxR at 0xf7e04000 irq 98",
-                (0x1102, 0x0033), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c"))
+                (0x1102, 0x0033), "snd-hda-codec-creative", ("0p", "0c", "2c"))
 
 # What driver 0.10.0 starts with on the real machine.
 DRIVER_STATE = {"Headphone Profile": "Off", "PCM Bit Depth": "24-bit", "Direct Mode Switch": "on",

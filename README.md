@@ -320,7 +320,7 @@ Monitor and Event Log pages. Times are local, to the second, to line up with
   `ae9-reload` releasing and reopening the card.
 
 SILENT, ONE-SIDED and GATED lines and card (re)appearances include the
-driver version and srcversion from `/sys/module/snd_hda_codec_creative_ae9/`.
+driver version and srcversion from `/sys/module/snd_hda_codec_creative/`.
 A SILENT, ONE-SIDED or GATED line also names the driver change that came in
 the 30 s before it (`| after: PCM Bit Depth 32-bit → 24-bit, 0.8 s before`).
 
@@ -420,7 +420,7 @@ so `modprobe -r` isn't blocked by AudioMon. A red notice beside the App
 streams title says so: reload the driver with `ae9-reload` (named when it's installed) or
 power the PC off (without `ae9-reload`, SbAe9-SBC shows the steps).
 
-AudioMon then only watches `/sys/module/snd_hda_codec_creative_ae9` and
+AudioMon then only watches `/sys/module/snd_hda_codec_creative` and
 `/proc/asound/AE9`, and follows the controls again once the driver has gone
 away and come back. Older drivers don't have the control, so the card always
 counts as answering.

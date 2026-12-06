@@ -53,7 +53,7 @@ class Detection(unittest.TestCase):
     def test_card_model_names_it(self):
         # a renamed ALSA id: only the driver's "Card Model" names the ZxR
         renamed = ("Studio", "SB-ZxR", "Creative Labs Sound Blaster ZxR at 0xfbf04000 irq 46",
-                   (0x1102, 0x0033), "snd-hda-codec-creative-ae9",
+                   (0x1102, 0x0033), "snd-hda-codec-creative",
                    ("0p", "0c", "1p", "2c", "3c", "4p", "6c"))
         support.CARD_MODELS[1] = "Sound Blaster ZxR"
         support.sound_tree(testing.HDMI_CARD, renamed)
@@ -63,7 +63,7 @@ class Detection(unittest.TestCase):
     def test_longname_and_subsystem_fall_back(self):
         for card in (support.ZXR_CARD,
                      ("Generic", "SB-ZxR", "Creative Labs Sound Blaster ZxR at 0xfbf04000 irq 46",
-                      (0x1102, 0x0033), "snd-hda-codec-creative-ae9", ("0p", "0c"))):
+                      (0x1102, 0x0033), "snd-hda-codec-creative", ("0p", "0c"))):
             support.sound_tree(card)
             self.assertEqual(core.card().short, "ZxR")
 
@@ -310,7 +310,7 @@ class PipeWireNodes(unittest.TestCase):
 
     def test_an_ae9_node_is_not_a_zxr_node(self):
         props = {"api.alsa.path": "hw:AE9,1", "alsa.id": "AE9",
-                 "alsa.driver_name": "snd_hda_codec_creative_ae9",
+                 "alsa.driver_name": "snd_hda_codec_creative",
                  "alsa.card_name": "Sound Blaster AE-9"}
         self.assertFalse(ae9.is_our_card(props, self.card))
         self.assertEqual(ae9.input_kind(props), "optical_in")

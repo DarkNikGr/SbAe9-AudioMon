@@ -31,7 +31,7 @@ class LiveCard(MonitorTest):
         self.assertTrue(wait_until(lambda: all(self.wired(k) for k in LIVE_NODES)))
 
     def test_driver_in_the_log(self):
-        self.assertIn(f"snd_hda_codec_creative_ae9 {testing.DRIVER_VERSION} ", support.FAKE_DRIVER)
+        self.assertIn(f"snd_hda_codec_creative {testing.DRIVER_VERSION} ", support.FAKE_DRIVER)
         self.assertIn(support.FAKE_DRIVER, self.log_text())
 
 

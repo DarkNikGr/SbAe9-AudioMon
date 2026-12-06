@@ -103,6 +103,8 @@ class Model(unittest.TestCase):
         self.assertNotIn(384000, f["dsp_rates"])
         self.assertNotIn(176400, f["dsp_rates"])
         self.assertEqual(f["hp_gain_names"], ("Normal (32/300 Ω)", "High (600 Ω)"))
+        self.assertEqual(f["master_step"], 1.0)
+        self.assertTrue(f["master_switch"])           # Master Playback Switch (DAC mute)
 
     def test_the_zxr_has_no_ae9_only_controls(self):
         watch = set(driverstate.ZXR_WATCH)
@@ -120,12 +122,18 @@ class Model(unittest.TestCase):
         for name in ("Headphone Jack", "Mic Monitor Playback Volume",
                      "Bass Redirect Sub Boost Switch", "Speaker EQ Switch"):
             self.assertIn(name, watch, name)
+        # the Windows Master mute and the volume it leaves untouched
+        for name in ("Master Playback Switch", "Master Playback Volume"):
+            self.assertIn(name, watch, name)
         # still unproven: no Mic EQ / PMR1 / polarity / speaker-type presets
         for name in ("PMR1", "Polarity Invert", "Speaker EQ Preset", "Fine-tuned for"):
             self.assertNotIn(name, watch, name)
         self.assertEqual(set(driverstate.watch_for(zxr.ZXR)), watch)
-        self.assertEqual(set(driverstate.watch_for(boards.MODELS["ae9"])),
-                         set(driverstate.WATCH))            # the AE-9 path is unchanged
+        ae9_watch = set(driverstate.watch_for(boards.MODELS["ae9"]))
+        self.assertEqual(ae9_watch, set(driverstate.WATCH))   # the AE-9 path is unchanged
+        # the ZxR's Master mute status is not part of the AE-9's watch
+        for name in ("Master Playback Switch", "Master Playback Volume"):
+            self.assertNotIn(name, ae9_watch, name)
         self.assertFalse(driverstate.health_for(zxr.ZXR))
         self.assertTrue(driverstate.health_for(boards.MODELS["ae9"]))
 
@@ -144,6 +152,10 @@ class Model(unittest.TestCase):
         self.assertTrue(driverstate.headphone_jack(ds))
         self.assertFalse(driverstate.headphone_jack({"Headphone Jack": "off"}))
         self.assertIsNone(driverstate.headphone_jack({}))   # older driver / other card
+        # Master Playback Switch: on = sound, off = muted, absent = unknown
+        self.assertFalse(driverstate.master_mute({"Master Playback Switch": "on"}))
+        self.assertTrue(driverstate.master_mute({"Master Playback Switch": "off"}))
+        self.assertIsNone(driverstate.master_mute({}))      # older driver / other card
 
     def test_zxr_rules_use_output_select(self):
         ds = {"Output Select": "Speakers", "Direct Output": "Speakers",
@@ -371,6 +383,35 @@ class OnZxR(MonitorTest):
         self.assertIn("Headphone Jack: empty", self.view._format_notes("monitor"))
         self.assertIn("Driver: Headphone jack on → off", self.log_text())
 
+    def test_master_mute_is_read_only_status(self):
+        support.CONTROLS.set("Output Select", "Speakers")
+        support.CONTROLS.set("Master Playback Volume", "-23 dB")
+        support.CONTROLS.set("Master Playback Switch", "on")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Master Playback Switch") == "on"))
+        notes = self.view._format_notes("monitor")
+        self.assertIn("Master -23 dB", notes)
+        self.assertNotIn("Muted", notes)
+
+        support.CONTROLS.set("Master Playback Switch", "off")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Master Playback Switch") == "off"))
+        notes = self.view._format_notes("monitor")
+        self.assertIn("Muted", notes)
+        self.assertIn("Master -23 dB", notes)     # the mute leaves the volume visible
+        # read-only status: muting (or unmuting) never moves the output
+        self.assertEqual(self.view.driver_state.get("Output Select"), "Speakers")
+        self.assertIn("Driver: Master mute on → off", self.log_text())
+
+        # Direct Stereo bypasses the Master DACs: say so rather than imply silence
+        self.view.driver_state["Output Select"] = "Direct Stereo"
+        self.assertIn("Muted (Direct unaffected)", self.view._format_notes("monitor"))
+
+        support.CONTROLS.set("Master Playback Switch", "on")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Master Playback Switch") == "on"))
+        self.assertNotIn("Muted", self.view._format_notes("monitor"))
+
     def test_wave4_controls_show_on_the_monitor(self):
         support.CONTROLS.set("Output Select", "Speakers")
         support.CONTROLS.set("Speaker Config", "5.1")
@@ -402,6 +443,22 @@ class OnZxR(MonitorTest):
         self.assertEqual(self.view._format_notes("wuh", None, 2), [])
         self.assertEqual(self.view._format_notes("wuh", None, 6),
                          ["6 ch (FL FR FC LFE RL RR)"])
+
+
+class MasterMuteOnAE9(MonitorTest):
+    """The ZxR's Master mute note stays on the ZxR: the AE-9 is unchanged."""
+
+    def test_the_zxr_master_note_is_not_on_the_ae9(self):
+        self.assertEqual(core.card().key, "ae9")
+        for name in ("Master Playback Switch", "Master Playback Volume"):
+            self.assertNotIn(name, driverstate.watch_for(core.card()), name)
+        support.CONTROLS.set("Master Playback Switch", "off")
+        support.CONTROLS.set("Master Playback Volume", "-23 dB")
+        self.assertTrue(wait_until(
+            lambda: self.view.driver_state.get("Master Playback Switch") == "off"))
+        notes = self.view._format_notes("monitor")
+        self.assertNotIn("Muted", notes)
+        self.assertNotIn("Master -23 dB", notes)
 
 
 class SixChannelWuh(MonitorTest):

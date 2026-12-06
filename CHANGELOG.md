@@ -34,6 +34,11 @@ Blaster AE-9. A debugging companion to
   debug log and, where they apply, on the Output and Mic meters. The jack is
   reported only: Windows' default does not auto-mute or switch the output.
   The unproven Mic EQ, PMR1 and polarity controls remain absent.
+- The ZxR's hardware `Master Playback Volume` and `Master Playback Switch` now
+  appear on the Output meter and in the debug log. The switch is Windows'
+  Master mute (on = sound, off = muted): the meter says `Muted` while the
+  stored volume stays visible, and marks Direct Stereo as unaffected because
+  it bypasses the Master DACs. Both controls are read-only in AudioMon.
 
 ### Changed
 

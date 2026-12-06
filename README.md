@@ -512,7 +512,10 @@ read-only `Headphone Jack` status and, while they are in effect, `sub boost`,
 `Speaker EQ` and the `Mic Monitor Playback Volume` level. The jack status never
 switches anything: Windows' default does not auto-mute the speakers when
 headphones are plugged ("Mute speakers when headphones are connected" is
-opt-in), so `Output Select` stays in charge.
+opt-in), so `Output Select` stays in charge. The hardware `Master Playback
+Volume` is shown too, with `Muted` while the read-only `Master Playback Switch`
+is off: the mute leaves the stored volume unchanged, and Direct Stereo (which
+bypasses the Master DACs) is marked unaffected.
 
 With an AE-9, AE-7 or ZxR (or more than one) in the machine, the card name
 at the top left is Sound Blaster Command's picker: a drop-down arrow and a

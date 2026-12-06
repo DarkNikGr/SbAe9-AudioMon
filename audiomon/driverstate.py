@@ -45,6 +45,8 @@ CARD_ANSWERING = "Card Answering"
 ZXR_WATCH = (
     "Output Select", "Direct Output", "SBX Switch", "Speaker Config",
     "ACM 600 Ohm Gain",
+    # the hardware Master volume and its Windows Master mute (driver 0.15+)
+    "Master Playback Switch", "Master Playback Volume",
     "Bass Redirect Switch", "Bass Redirect Sub Boost Switch", "Bass Redirect Crossover",
     "Full-Range Front Speakers", "Full-Range Rear Speakers",
     "Speaker Level Front L Volume", "Speaker Level Front R Volume",
@@ -109,6 +111,7 @@ NOTICE_EVERY = 0.25             # seconds between checks (ae9-reload waits 5 s)
 SHORT = {"Direct Mode Switch": "Direct Mode", "SBX Switch": "SBX", "FX Surround Switch": "Surround",
          "Output Select": "Output", "Direct Output": "Direct output",
          "ACM 600 Ohm Gain": "600 Ω",
+         "Master Playback Switch": "Master mute", "Master Playback Volume": "Master volume",
          "Bass Redirect Switch": "Bass Redirect", "Bass Redirect Crossover": "Bass Redirect crossover",
          "Bass Redirect Sub Boost Switch": "Sub boost",
          "Full-Range Front Speakers": "Full-range front",
@@ -349,6 +352,17 @@ def headphone_jack(ds):
     card). It never says anything about the output selection."""
     value = ds.get("Headphone Jack")
     return None if value is None else value == "on"
+
+
+def master_mute(ds):
+    """The ZxR's Master Playback Switch as read-only status: True when the
+    hardware Master is muted, False when it plays, None when the control is
+    absent (older driver or another card). ALSA's playback switch is on =
+    unmuted, off = muted; it mutes the processed outputs' DACs without
+    changing the stored Master Playback Volume (and Direct Stereo bypasses
+    it)."""
+    value = ds.get("Master Playback Switch")
+    return None if value is None else value == "off"
 
 
 def capture_bits():

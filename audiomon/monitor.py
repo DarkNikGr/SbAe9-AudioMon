@@ -217,7 +217,10 @@ DETAILS_ZXR = {
                "The ACM headphone jack's presence is read-only: by default, "
                "Windows does not auto-mute the speakers or switch the output "
                "when headphones are plugged (\"Mute speakers when headphones "
-               "are connected\" is opt-in), so Output Select stays in charge.",
+               "are connected\" is opt-in), so Output Select stays in charge. "
+               "The hardware Master volume and its Master mute are shown "
+               "read-only too; the mute applies to the processed (Speakers / "
+               "Headphones) DACs, and Direct Stereo bypasses it.",
     "optical_out": "What PipeWire sends to the ZxR's optical output (hw:ZxR,4: "
                    "alsa_output.pci-….optical_out). Stereo only, up to 96 kHz, and "
                    "independent of the main output.",
@@ -605,6 +608,15 @@ class AE9View(QWidget):
                 if plugged is not None:
                     notes.append("Headphone Jack: plugged" if plugged
                                  else "Headphone Jack: empty")
+                volume = ds.get("Master Playback Volume")
+                if volume:
+                    notes.append(f"Master {volume}")
+                muted = driverstate.master_mute(ds)
+                if muted:
+                    # the Master switch is the processed DACs' mute; Direct
+                    # Stereo bypasses them, so never imply it stops that stream
+                    notes.append("Muted (Direct unaffected)"
+                                 if ds.get("Output Select") == "Direct Stereo" else "Muted")
             return notes
         if key == "mic":
             notes = []
